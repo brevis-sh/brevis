@@ -338,41 +338,39 @@ func TestMoreThanAThousandUsedTokensAreReportedOverSeveralSyncs(t *testing.T) {
 	}
 }
 
-func TestAMalformedReplyKeepsTheLastList(t *testing.T) {
+// ONE MALFORMED ENTRY IS SKIPPED, NOT THE LIST: the rest is in force (a revoke
+// in it too), and the version is not taken, so the engine sends the list again
+// and the console keeps this replica pending. A tenant on a gateway token is
+// one of the malformed cases.
+func TestAMalformedEntryIsSkippedAndTheVersionIsNotTaken(t *testing.T) {
 	eng := newFakeEngine(t)
 	eng.set("v1", tok("tok_1", consoleKey, ""))
 	srv, ts := consoleGateway(t, eng.srv.URL, "")
 	srv.Prime(context.Background())
 	other := "other-key-0123456789abcdef0123456"
+	badKey := "bad-key-0123456789abcdef0123456789"
 	for _, bad := range []map[string]string{
 		{"id": "tok_2", "hash": "zz", "tenant": ""},
-		{"id": strings.Repeat("i", 65), "hash": hashOf("x"), "tenant": ""},
-		{"id": "has space", "hash": hashOf("x"), "tenant": ""},
+		{"id": strings.Repeat("i", 65), "hash": hashOf(badKey), "tenant": ""},
+		{"id": "has space", "hash": hashOf(badKey), "tenant": ""},
+		{"id": "tok_4", "hash": hashOf(badKey), "tenant": "acme"},
 	} {
-		eng.set(fmt.Sprintf("v-%.4s", bad["id"]), tok("tok_3", other, ""), bad)
+		// v2 revokes tok_1 and adds tok_3, next to one bad entry.
+		eng.set("v2", tok("tok_3", other, ""), bad)
 		srv.Prime(context.Background())
-		if got := call(t, ts, http.MethodPost, "/v1/clicks", consoleKey); got != http.StatusAccepted {
-			t.Errorf("the last list was dropped: %d", got)
+		if got := call(t, ts, http.MethodPost, "/v1/clicks", other); got != http.StatusAccepted {
+			t.Errorf("%v: the good entry was not applied: %d", bad, got)
 		}
-		if got := call(t, ts, http.MethodPost, "/v1/clicks", other); got != http.StatusUnauthorized {
-			t.Errorf("half a bad list was applied: %d", got)
+		if got := call(t, ts, http.MethodPost, "/v1/clicks", consoleKey); got != http.StatusUnauthorized {
+			t.Errorf("%v: the revoke next to a bad entry is not in force: %d", bad, got)
 		}
-	}
-}
-
-func TestAGatewayTokenHasNoTenant(t *testing.T) {
-	eng := newFakeEngine(t)
-	eng.set("v1", tok("tok_1", consoleKey, ""))
-	srv, ts := consoleGateway(t, eng.srv.URL, "")
-	srv.Prime(context.Background())
-	other := "other-key-0123456789abcdef0123456"
-	eng.set("v2", tok("tok_3", other, "acme"))
-	srv.Prime(context.Background())
-	if got := call(t, ts, http.MethodPost, "/v1/clicks", other); got != http.StatusUnauthorized {
-		t.Errorf("a tenant on a gateway token was accepted: %d", got)
-	}
-	if got := call(t, ts, http.MethodPost, "/v1/clicks", consoleKey); got != http.StatusAccepted {
-		t.Errorf("the last list was dropped: %d", got)
+		if got := call(t, ts, http.MethodPost, "/v1/clicks", badKey); got != http.StatusUnauthorized {
+			t.Errorf("%v: the malformed entry authenticates: %d", bad, got)
+		}
+		srv.Prime(context.Background())
+		if h := eng.last().Have; h != "v1" {
+			t.Errorf("%v: the next sync says it holds %q; want v1, the version is not taken", bad, h)
+		}
 	}
 }
 

@@ -196,11 +196,16 @@ func (s *tokenSource) exchange(ctx context.Context) error {
 	if s.synced && reply.Version == s.have {
 		return nil
 	}
-	ring, err := s.merge(reply)
-	if err != nil {
-		return err
+	ring, skipped := s.merge(reply)
+	s.ring, s.synced = ring, true
+	// A SKIPPED ENTRY KEEPS THE OLD VERSION: the engine resends the whole list
+	// on the next sync, and the console keeps this replica pending, which is
+	// the truth: it does not hold that version.
+	if len(skipped) == 0 {
+		s.have = reply.Version
+	} else {
+		s.say(fmt.Sprintf("the engine's list has malformed entries (%v), skipped; the rest is in force", skipped))
 	}
-	s.ring, s.have, s.synced = ring, reply.Version, true
 	if s.onRing != nil {
 		s.onRing(ring)
 	}
@@ -209,8 +214,9 @@ func (s *tokenSource) exchange(ctx context.Context) error {
 
 // merge is env ∪ engine, a hash once. A gateway token has no tenant: the engine
 // sends "" and a tenant here is the malformed case. The environment's entry wins a tie.
-func (s *tokenSource) merge(reply tokensReply) (ring, error) {
-	var k ring
+// A malformed entry is skipped, and its position (from 1) returned: one bad
+// entry must not keep a revoke in another one out of force.
+func (s *tokenSource) merge(reply tokensReply) (k ring, skipped []int) {
 	seen := map[[sha256.Size]byte]bool{}
 	add := func(e entry) {
 		if !seen[e.hash] {
@@ -224,11 +230,12 @@ func (s *tokenSource) merge(reply tokensReply) (ring, error) {
 	for i, t := range reply.Tokens {
 		sum, err := hex.DecodeString(t.Hash)
 		if err != nil || len(sum) != sha256.Size || t.ID == "" || len(t.ID) > maxSyncID || !tenantShape.MatchString(t.ID) || t.Tenant != "" {
-			return nil, fmt.Errorf("the engine's list, entry %d, is malformed", i+1)
+			skipped = append(skipped, i+1)
+			continue
 		}
 		e := entry{id: t.ID}
 		copy(e.hash[:], sum)
 		add(e)
 	}
-	return k, nil
+	return k, skipped
 }

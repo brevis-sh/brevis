@@ -335,25 +335,41 @@ func TestANameLongerThanTheEnginesOwnerLimitIsRefused(t *testing.T) {
 	}
 }
 
-func TestAMalformedReplyKeepsTheLastList(t *testing.T) {
+// ONE MALFORMED ENTRY IS SKIPPED, NOT THE LIST: the rest is in force (a revoke
+// in it too), and the version is not taken, so the engine sends the list again
+// and the console keeps this replica pending.
+func TestAMalformedEntryIsSkippedAndTheVersionIsNotTaken(t *testing.T) {
 	eng := newFakeEngine(t)
 	eng.set("v1", tok("tok_1", "console-key-0123456789abcdef012345", "acme"))
 	s := consoleServer(t, eng.srv.URL, "")
+	var log bytes.Buffer
+	s.tokens.log = &log
 	syncOnce(t, s)
+	badKey := "bad-key-0123456789abcdef0123456789"
 	for _, bad := range []map[string]string{
 		{"id": "tok_2", "hash": "zz", "tenant": "acme"},
-		{"id": strings.Repeat("i", 65), "hash": hashOf("x"), "tenant": "acme"},
-		{"id": "has space", "hash": hashOf("x"), "tenant": "acme"},
+		{"id": strings.Repeat("i", 65), "hash": hashOf(badKey), "tenant": "acme"},
+		{"id": "has space", "hash": hashOf(badKey), "tenant": "acme"},
 	} {
+		log.Reset()
+		// v2 revokes tok_1 and adds tok_3, next to one bad entry.
 		eng.set("v2", tok("tok_3", "other-key-0123456789abcdef0123456", "acme"), bad)
-		if err := s.tokens.sync(context.Background()); err == nil {
-			t.Fatalf("%v accepted", bad)
+		syncOnce(t, s)
+		if rec := withKey(s, "/v1/clicks", "other-key-0123456789abcdef0123456"); rec.Code != http.StatusOK {
+			t.Errorf("%v: the good entry was not applied: %d", bad, rec.Code)
 		}
-		if rec := withKey(s, "/v1/clicks", "console-key-0123456789abcdef012345"); rec.Code != http.StatusOK {
-			t.Errorf("the last list was dropped: %d", rec.Code)
+		if rec := withKey(s, "/v1/clicks", "console-key-0123456789abcdef012345"); rec.Code != http.StatusUnauthorized {
+			t.Errorf("%v: the revoke next to a bad entry is not in force: %d", bad, rec.Code)
 		}
-		if rec := withKey(s, "/v1/clicks", "other-key-0123456789abcdef0123456"); rec.Code != http.StatusUnauthorized {
-			t.Errorf("half a bad list was applied: %d", rec.Code)
+		if rec := withKey(s, "/v1/clicks", badKey); rec.Code != http.StatusUnauthorized {
+			t.Errorf("%v: the malformed entry authenticates: %d", bad, rec.Code)
+		}
+		if !strings.Contains(log.String(), "malformed") {
+			t.Errorf("%v: the skip was not logged: %q", bad, log.String())
+		}
+		syncOnce(t, s)
+		if h := eng.last().Have; h != "v1" {
+			t.Errorf("%v: the next sync says it holds %q; want v1, the version is not taken", bad, h)
 		}
 	}
 }
