@@ -102,7 +102,7 @@ CREATE TABLE api_tokens (
   created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
   rotated_at  TIMESTAMPTZ,
   revoked_at  TIMESTAMPTZ,
-  last_used_at TIMESTAMPTZ               -- from metrics, not per request
+  last_used_at TIMESTAMPTZ               -- reported by the services at each sync
 );
 ```
 
@@ -158,7 +158,7 @@ call.
 - The collector writes them under a new kind, `tokens`, in `metric_minutes`
   (`entity = token id`), so they never show up as streams or endpoints; the
   Tokens page reads them through the existing metrics store.
-- `last_used_at` is updated by the collector from those minutes.
+- `last_used_at` comes from the services: each sync lists the token ids used since the last one.
 
 ### Environment keys
 
@@ -170,7 +170,7 @@ console.
 ### Console
 
 - Route `/tokens`, only when the console has a login (same rule as "Try it").
-- List: name, target, tenant, prefix, last used, 24 h sparkline; actions
+- List: name, target, tenant, prefix, last used, a sparkline over the console's metrics window (3 h); actions
   Rotate, Revoke (confirm).
 - Create: name, target (from the known gateways and APIs), tenant for an API
   (free text checked against the existing tenant shape, suggesting tenants
