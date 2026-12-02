@@ -80,6 +80,20 @@ func TestTokensNeedALogin(t *testing.T) {
 	}
 }
 
+// Whatever the content type: the login is asked before the request's shape.
+func TestAnOpenConsoleAsksForALoginEvenWithoutAContentType(t *testing.T) {
+	ui := api.NewUI(nil, nil, nil, nil, nil, nil, branding.Default(), slog.New(slog.DiscardHandler)).WithTokens(&tokensFake{})
+	mux := http.NewServeMux()
+	ui.Registrar(mux)
+	for _, p := range []string{"/api/tokens", "/api/tokens/tok_1/rotate", "/api/tokens/tok_1/revoke"} {
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequest("POST", p, strings.NewReader(`{}`)))
+		if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "tokens_need_login") {
+			t.Errorf("POST %s without a content type = %d %s", p, rec.Code, rec.Body.String())
+		}
+	}
+}
+
 // THE SECRET IS ANSWERED ONCE, by the call that made it. Nothing that lists
 // tokens afterwards has it.
 func TestCreatingATokenAnswersItsSecretOnce(t *testing.T) {
@@ -205,6 +219,28 @@ func TestARevokeListsTheInstancesThatHaveNotSyncedIt(t *testing.T) {
 	_, body, _ := tokensCall(t, f, "ana", "GET", "/api/tokens", "")
 	pending := body["tokens"].([]any)[0].(map[string]any)["pending"].([]any)
 	if len(pending) != 1 || pending[0] != "b" {
+		t.Errorf("pending = %v", pending)
+	}
+}
+
+// A pod that was replaced leaves its row behind. Past ten minutes it is gone,
+// not silent: it must not hold a revoke "pending" for good.
+func TestAnInstanceGoneForTenMinutesIsNeitherStaleNorPending(t *testing.T) {
+	now := time.Now()
+	f := &tokensFake{
+		tokens:   []postgres.APIToken{{ID: "tok_1", Name: "ci", Kind: "gateway", Owner: "intake"}},
+		versions: map[string]string{"gateway/intake": "v2"},
+		syncs: []postgres.TokenSync{
+			{Kind: "gateway", Owner: "intake", Instance: "slow", Version: "v1", SeenAt: now.Add(-5 * time.Minute)},
+			{Kind: "gateway", Owner: "intake", Instance: "gone", Version: "v1", SeenAt: now.Add(-11 * time.Minute)},
+		},
+	}
+	_, body, _ := tokensCall(t, f, "ana", "GET", "/api/tokens", "")
+	syncs := body["syncs"].([]any)
+	if len(syncs) != 1 || syncs[0].(map[string]any)["instance"] != "slow" || syncs[0].(map[string]any)["stale"] != true {
+		t.Errorf("syncs = %v", syncs)
+	}
+	if pending := body["tokens"].([]any)[0].(map[string]any)["pending"].([]any); len(pending) != 1 || pending[0] != "slow" {
 		t.Errorf("pending = %v", pending)
 	}
 }

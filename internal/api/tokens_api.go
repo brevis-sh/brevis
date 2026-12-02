@@ -37,6 +37,11 @@ func (u *UI) WithTokens(s TokensStore) *UI {
 // replica asks for its tokens every few seconds.
 const staleAfter = 2 * time.Minute
 
+// goneAfter is when a replica that stopped asking is a pod that was replaced,
+// not one that is slow: api_token_syncs keeps its row, and it must not hold a
+// revoke "pending" for good.
+const goneAfter = 10 * time.Minute
+
 // tokenTenant is what a tenant may be on an endpoints token: it ends up in a
 // header and a SQL parameter of the API that serves it.
 var tokenTenant = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$`)
@@ -138,6 +143,13 @@ func (u *UI) tokensList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := time.Now()
+	live := syncs[:0:0]
+	for _, s := range syncs {
+		if now.Sub(s.SeenAt) <= goneAfter {
+			live = append(live, s)
+		}
+	}
+	syncs = live
 	sv := make([]syncView, 0, len(syncs))
 	for _, s := range syncs {
 		sv = append(sv, syncView{s.Kind, s.Owner, s.Instance, s.Version, s.SeenAt, now.Sub(s.SeenAt) > staleAfter})
@@ -195,11 +207,8 @@ func (c createTokenRequest) valid() bool {
 }
 
 func (u *UI) tokensCreate(w http.ResponseWriter, r *http.Request) {
-	if !guardSession(w, r) {
-		return
-	}
 	op, ok := u.tokensOperator(w, r)
-	if !ok {
+	if !ok || !guardSession(w, r) {
 		return
 	}
 	var req createTokenRequest
@@ -220,11 +229,8 @@ func (u *UI) tokensCreate(w http.ResponseWriter, r *http.Request) {
 }
 
 func (u *UI) tokensRotate(w http.ResponseWriter, r *http.Request) {
-	if !guardSession(w, r) {
-		return
-	}
 	op, ok := u.tokensOperator(w, r)
-	if !ok {
+	if !ok || !guardSession(w, r) {
 		return
 	}
 	var req struct {
@@ -245,11 +251,8 @@ func (u *UI) tokensRotate(w http.ResponseWriter, r *http.Request) {
 }
 
 func (u *UI) tokensRevoke(w http.ResponseWriter, r *http.Request) {
-	if !guardSession(w, r) {
-		return
-	}
 	op, ok := u.tokensOperator(w, r)
-	if !ok {
+	if !ok || !guardSession(w, r) {
 		return
 	}
 	id := r.PathValue("id")
