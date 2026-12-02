@@ -427,3 +427,14 @@ func TestLoadRefusesAShortInternalTokenWithoutQuotingIt(t *testing.T) {
 		t.Fatalf("unset must stay off: %v", err)
 	}
 }
+
+func TestLoadRefusesAnInternalTokenWithSurroundingWhitespace(t *testing.T) {
+	t.Setenv("BREVIS_DATABASE_URL", "postgres://u:p@localhost:5432/db")
+	for _, v := range []string{strings.Repeat("k", 40) + "\n", " " + strings.Repeat("k", 40), "\t" + strings.Repeat("k", 40) + " "} {
+		t.Setenv("BREVIS_INTERNAL_TOKEN", v)
+		_, err := Load()
+		if err == nil || !strings.Contains(err.Error(), "whitespace") || strings.Contains(err.Error(), "kkkk") {
+			t.Errorf("token %q: err = %v", "<redacted>", err)
+		}
+	}
+}

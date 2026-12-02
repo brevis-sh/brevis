@@ -133,6 +133,8 @@ func TestASyncRefusesWhatItCannotServe(t *testing.T) {
 		"long owner":       `{"kind":"gateway","owner":"` + long + `","instance":"i","have":"","used":[]}`,
 		"long instance":    `{"kind":"gateway","owner":"o","instance":"` + long + `","have":"","used":[]}`,
 		"too many used":    `{"kind":"gateway","owner":"o","instance":"i","have":"","used":[` + ids + `]}`,
+		"long have":        `{"kind":"gateway","owner":"o","instance":"i","have":"` + long + `","used":[]}`,
+		"long used id":     `{"kind":"gateway","owner":"o","instance":"i","have":"","used":["` + strings.Repeat("a", 65) + `"]}`,
 		"unknown field":    `{"kind":"gateway","owner":"o","instance":"i","have":"","used":[],"extra":1}`,
 		"trailing content": syncBody + `{}`,
 		"not json":         `nope`,

@@ -18,6 +18,8 @@ const (
 	maxSyncBody  = 64 << 10
 	maxSyncName  = 128
 	maxSyncUsed  = 1000
+	maxSyncHave  = 128 // a version is a hex digest
+	maxSyncID    = 64
 	syncKindGate = "gateway"
 	syncKindAPI  = "endpoints"
 )
@@ -75,9 +77,15 @@ func (u *UI) tokensSync(w http.ResponseWriter, r *http.Request) {
 	if (req.Kind != syncKindGate && req.Kind != syncKindAPI) ||
 		req.Owner == "" || len(req.Owner) > maxSyncName ||
 		req.Instance == "" || len(req.Instance) > maxSyncName ||
-		len(req.Used) > maxSyncUsed {
+		len(req.Have) > maxSyncHave || len(req.Used) > maxSyncUsed {
 		fail(w, http.StatusBadRequest, codeTokenInvalid)
 		return
+	}
+	for _, id := range req.Used {
+		if len(id) > maxSyncID {
+			fail(w, http.StatusBadRequest, codeTokenInvalid)
+			return
+		}
 	}
 	ctx := r.Context()
 	version, hashes, err := u.tokens.Active(ctx, req.Kind, req.Owner)

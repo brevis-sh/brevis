@@ -340,6 +340,11 @@ func Load() (Config, error) {
 	if err := c.Auth.Validate(); err != nil {
 		return Config{}, err
 	}
+	if c.InternalToken != strings.TrimSpace(c.InternalToken) {
+		// A Secret file ends in a newline: the services would send the trimmed
+		// value and every sync would fail with a silent 401.
+		return Config{}, fmt.Errorf("BREVIS_INTERNAL_TOKEN has leading or trailing whitespace (a newline from a Secret file?); remove it")
+	}
 	// The length only, never the value: the error ends up in a log.
 	if n := len(c.InternalToken); n > 0 && n < 32 {
 		return Config{}, fmt.Errorf("BREVIS_INTERNAL_TOKEN is %d characters; it needs 32 or more (openssl rand -base64 48)", n)
