@@ -145,6 +145,7 @@ type UI struct {
 	alerts  AlertsReader
 	catalog CatalogReader
 	brand   branding.Brand
+	tokens  TokensStore
 
 	// endpoints is what brevis-sql-api files were published with. Nil turns
 	// the pages off.
@@ -354,6 +355,7 @@ func (u *UI) Registrar(mux *http.ServeMux) {
 	u.registerOverviewAndRunsAPI(mux)
 	u.registerCatalogAPI(mux)
 	u.registerMetricsAPI(mux)
+	u.registerTokensAPI(mux)
 }
 
 // targetCeiling matches the engine's own bound on a target. A legacy label

@@ -278,3 +278,44 @@ func (r *APITokenRepo) Syncs(ctx context.Context) ([]TokenSync, error) {
 	}
 	return out, rows.Err()
 }
+
+// Targets are what the form offers: the gateways and APIs the collector found
+// plus the owners that already have a token (a service that is down is still a
+// service), and the tenants in use. Each is sorted, without repeats.
+func (r *APITokenRepo) Targets(ctx context.Context) (gateway, endpoints, tenants []string, err error) {
+	rows, err := r.pool.Query(ctx, `
+		SELECT kind, owner FROM metric_sources WHERE kind IN ('gateway', 'endpoints')
+		UNION SELECT kind, owner FROM api_tokens
+		ORDER BY 1, 2`)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var kind, owner string
+		if err := rows.Scan(&kind, &owner); err != nil {
+			return nil, nil, nil, err
+		}
+		if kind == "gateway" {
+			gateway = append(gateway, owner)
+		} else {
+			endpoints = append(endpoints, owner)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, nil, nil, err
+	}
+	trows, err := r.pool.Query(ctx, `SELECT DISTINCT tenant FROM api_tokens WHERE tenant <> '' ORDER BY 1`)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	defer trows.Close()
+	for trows.Next() {
+		var t string
+		if err := trows.Scan(&t); err != nil {
+			return nil, nil, nil, err
+		}
+		tenants = append(tenants, t)
+	}
+	return gateway, endpoints, tenants, trows.Err()
+}

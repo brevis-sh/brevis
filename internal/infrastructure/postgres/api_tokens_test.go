@@ -209,3 +209,50 @@ func TestEveryMutationRecordsAnEventWithoutTheSecret(t *testing.T) {
 		t.Errorf("events = %v", kinds)
 	}
 }
+
+// THE FORM'S CHOICES: the services the collector found, plus the owners that
+// already have a token (a service that is down must still be listed), and the
+// tenants in use. Sorted, no repeats, no empty tenant.
+func TestTheTargetsAreTheFoundServicesAndTheOwnersAlreadyUsed(t *testing.T) {
+	ctx := context.Background()
+	pool := apiTokensDB(t)
+	if _, err := pool.Exec(ctx, `DELETE FROM metric_sources WHERE owner LIKE 'tgt-%'`); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = pool.Exec(ctx, `DELETE FROM metric_sources WHERE owner LIKE 'tgt-%'`) })
+	for _, s := range [][2]string{{"gateway", "tgt-b"}, {"gateway", "tgt-b"}, {"endpoints", "tgt-api"}} {
+		if _, err := pool.Exec(ctx, `
+			INSERT INTO metric_sources (kind, owner, instance, started_at, interval_seconds)
+			VALUES ($1, $2, gen_random_uuid()::text, now(), 15)`, s[0], s[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	repo := postgres.NewAPITokenRepo(pool)
+	for _, c := range [][4]string{{"gateway", "tgt-a", "", "x"}, {"endpoints", "tgt-api", "zeta", "x"}, {"endpoints", "tgt-old", "acme", "x"}, {"endpoints", "tgt-old", "acme", "y"}} {
+		if _, _, err := repo.Create(ctx, "n", c[0], c[1], c[2], "costa"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	gw, ep, tn, err := repo.Targets(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pick := func(all []string) []string {
+		var out []string
+		for _, s := range all {
+			if strings.HasPrefix(s, "tgt-") {
+				out = append(out, s)
+			}
+		}
+		return out
+	}
+	if got := strings.Join(pick(gw), ","); got != "tgt-a,tgt-b" {
+		t.Errorf("gateways = %q", got)
+	}
+	if got := strings.Join(pick(ep), ","); got != "tgt-api,tgt-old" {
+		t.Errorf("endpoints = %q", got)
+	}
+	if got := strings.Join(tn, ","); got != "acme,zeta" {
+		t.Errorf("tenants = %q", got)
+	}
+}
