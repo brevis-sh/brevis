@@ -13,8 +13,10 @@ const token = (over: Partial<TokenView> = {}): TokenView => ({
   id: "t1", name: "ci", kind: "gateway", owner: "ingest", tenant: "", prefix: "brv_abcd1234", createdAt: "2026-01-01T00:00:00Z",
   rotatedAt: null, revokedAt: null, lastUsedAt: null, previousUntil: null, pending: [], ...over,
 });
-const list = (tokens: TokenView[], syncs: TokensList["syncs"] = []): TokensList => ({
-  tokens, syncs, targets: { gateway: ["ingest"], endpoints: ["metrics-api"] }, tenants: ["acme"],
+// One live replica of the token's service by default: a service nobody fetched from is its own case.
+const live = { kind: "gateway", owner: "ingest", instance: "gw-1", version: "v1", seenAt: "2026-01-01T00:00:00Z", stale: false };
+const list = (tokens: TokenView[], syncs: TokensList["syncs"] = [live], silent: TokensList["silent"] = []): TokensList => ({
+  tokens, syncs, silent, targets: { gateway: ["ingest"], endpoints: ["metrics-api"] }, tenants: ["acme"],
 });
 
 let tokens: () => TokensList;
@@ -67,8 +69,10 @@ describe("Tokens screen", () => {
     const { qc } = renderApp(<TokensRoute />, { at: "/tokens" });
     await screen.findByText("ci");
 
+    fireEvent.click(screen.getByLabelText("[tokens.actions]"));
     fireEvent.click(screen.getByRole("button", { name: "[tokens.revoke]" }));
-    fireEvent.click(await screen.findByRole("button", { name: "[tokens.revoke.submit]" }));
+    fireEvent.change(await screen.findByLabelText("[tokens.revoke.confirm]"), { target: { value: " ci " } });
+    fireEvent.click(screen.getByRole("button", { name: "[tokens.revoke.submit]" }));
 
     tokens = () => list([token({ revokedAt: "2026-02-01T00:00:00Z", pending: ["gw-7f9"] })]);
     expect(await screen.findByText(/gw-7f9/)).toBeTruthy();
@@ -108,11 +112,54 @@ describe("Tokens screen", () => {
     tokens = () => list([token()]);
     renderApp(<TokensRoute />, { at: "/tokens" });
     await screen.findByText("ci");
+    fireEvent.click(screen.getByLabelText("[tokens.actions]"));
     fireEvent.click(screen.getByRole("button", { name: "[tokens.rotate]" }));
     expect((screen.getByLabelText("[tokens.field.grace]") as HTMLSelectElement).value).toBe("86400");
     fireEvent.click(screen.getByRole("button", { name: "[tokens.rotate.submit]" }));
     expect(await screen.findByText(SECRET)).toBeTruthy();
     expect(posts).toEqual([{ path: "/api/tokens/t1/rotate", body: { graceSeconds: 86400 } }]);
+  });
+
+  it("revoke stays disabled until the token's exact name is typed", async () => {
+    tokens = () => list([token({ name: "Billing CI" })]);
+    renderApp(<TokensRoute />, { at: "/tokens" });
+    await screen.findByText("Billing CI");
+    fireEvent.click(screen.getByLabelText("[tokens.actions]"));
+    fireEvent.click(screen.getByRole("button", { name: "[tokens.revoke]" }));
+    const input = await screen.findByLabelText("[tokens.revoke.confirm]");
+    const submit = screen.getByRole("button", { name: "[tokens.revoke.submit]" }) as HTMLButtonElement;
+    for (const typed of ["", "Billing", "billing ci", "Billing CI2"]) {
+      fireEvent.change(input, { target: { value: typed } });
+      expect(submit.disabled).toBe(true);
+      // Enter submits the form; with the wrong name it must not revoke either.
+      fireEvent.submit(input.closest("form")!);
+    }
+    expect(posts).toEqual([]);
+    fireEvent.change(input, { target: { value: "  Billing CI " } });
+    expect(submit.disabled).toBe(false);
+    fireEvent.submit(input.closest("form")!);
+    await waitFor(() => expect(posts).toEqual([{ path: "/api/tokens/t1/revoke", body: {} }]));
+  });
+
+  it("a revoked token has no actions menu", async () => {
+    tokens = () => list([token({ revokedAt: "2026-02-01T00:00:00Z" })]);
+    renderApp(<TokensRoute />, { at: "/tokens" });
+    await screen.findByText("ci");
+    expect(screen.queryByLabelText("[tokens.actions]")).toBeNull();
+  });
+
+  it("a token whose service has no live replica says nobody fetched it", async () => {
+    tokens = () => list([token()], [{ ...live, stale: true }]);
+    renderApp(<TokensRoute />, { at: "/tokens" });
+    expect(await screen.findByText("[tokens.unfetched]")).toBeTruthy();
+  });
+
+  it("replicas the collector sees but that never fetched are named in the banner", async () => {
+    tokens = () => list([token()], [live], [{ kind: "gateway", owner: "ingest", count: 1 }]);
+    renderApp(<TokensRoute />, { at: "/tokens" });
+    const banner = await screen.findByRole("status");
+    expect(within(banner).getByText("[tokens.silent]")).toBeTruthy();
+    expect(screen.queryByText("[tokens.unfetched]")).toBeNull();
   });
 
   it("a kind with no known service says so and cannot be created", async () => {

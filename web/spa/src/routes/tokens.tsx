@@ -1,13 +1,13 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ErrorText } from "../api/errors";
 import { useData } from "../api/live";
 import { useSession } from "../api/session";
-import { useTokenWrites, type NewToken, type TokenView, type TokensList } from "../api/tokens";
+import { useTokenWrites, type NewToken, type SyncView, type TokenView, type TokensList } from "../api/tokens";
 import { useT } from "../i18n";
 import { buttonClass } from "../ui/button";
 import { CopyButton } from "../ui/copy";
-import { Drawer } from "../ui/drawer";
+import { Modal } from "../ui/modal";
 import { Card, Empty, Page, PageHead, ShortStamp } from "../ui/kit";
 import { Trend } from "../ui/metrics/charts";
 import { sumSeries, TOKEN_KEYS, TOPIC_TOKENS, useTokensMetrics } from "../ui/metrics/hooks";
@@ -90,6 +90,19 @@ function RotateForm({ onSubmit }: { onSubmit: (graceSeconds: number) => void }) 
   );
 }
 
+// Revoking asks for the token's name, typed: a row's menu is one slip away from the wrong token.
+function RevokeForm({ name, typed, onType, onSubmit }: { name: string; typed: string; onType: (v: string) => void; onSubmit: () => void }) {
+  const { t } = useT();
+  return (
+    <form id={FORM} onSubmit={(e) => (e.preventDefault(), typed.trim() === name && onSubmit())}>
+      <p className="mb-3 text-[0.82rem] text-muted">{t("tokens.revoke.lead")}</p>
+      <Field id="tk-confirm" label={t("tokens.revoke.confirm", { name })}>
+        <input id="tk-confirm" className={field} value={typed} autoComplete="off" spellCheck={false} onChange={(e) => onType(e.target.value)} />
+      </Field>
+    </form>
+  );
+}
+
 // The only place the secret is held: this component's props, from the answer of the write to the close.
 function Secret({ secret }: { secret: string }) {
   const { t } = useT();
@@ -104,14 +117,61 @@ function Secret({ secret }: { secret: string }) {
   );
 }
 
-function State({ tk }: { tk: TokenView }) {
+function State({ tk, syncs }: { tk: TokenView; syncs: SyncView[] }) {
   const { t } = useT();
   const brief = useBrief();
-  const pending = tk.pending.length > 0 ? <p className="mt-0.5 text-[11.5px] text-state-queued">{t("tokens.pending")} <span className="font-mono">{tk.pending.join(", ")}</span></p> : null;
-  if (tk.revokedAt) return <><span className="text-state-failed">{t("tokens.state.revoked")}</span>{pending}</>;
+  const note = "mt-0.5 text-[11.5px] text-state-queued";
+  // No live replica of its service at all: nothing holds the token, so "pending" would name nobody.
+  const unfetched = !tk.revokedAt && !syncs.some((s) => s.kind === tk.kind && s.owner === tk.owner && !s.stale);
+  const sub = tk.pending.length > 0
+    ? <p className={note}>{t("tokens.pending")} <span className="font-mono">{tk.pending.join(", ")}</span></p>
+    : unfetched ? <p className={note}>{t("tokens.unfetched")}</p> : null;
+  if (tk.revokedAt) return <><span className="text-state-failed">{t("tokens.state.revoked")}</span>{sub}</>;
   if (tk.previousUntil && new Date(tk.previousUntil) > new Date())
-    return <><span className="text-state-queued">{t("tokens.state.rotating", { when: brief(tk.previousUntil) })}</span>{pending}</>;
-  return <><span className="text-state-success">{t("tokens.state.active")}</span>{pending}</>;
+    return <><span className="text-state-queued">{t("tokens.state.rotating", { when: brief(tk.previousUntil) })}</span>{sub}</>;
+  return <><span className="text-state-success">{t("tokens.state.active")}</span>{sub}</>;
+}
+
+// A row's Rotate and Revoke, behind one button. A <details data-popover>, so the account menu's dismiss
+// handler closes it on Escape or a click elsewhere. The panel is position: fixed at the button, so the
+// table's overflow (it scrolls sideways) does not clip it, not even on the last row; a scroll closes it.
+function RowMenu({ tk, onPick }: { tk: TokenView; onPick: (v: View) => void }) {
+  const { t } = useT();
+  const ref = useRef<HTMLDetailsElement>(null);
+  const [at, setAt] = useState<{ top: number; right: number } | null>(null);
+  const shut = () => ref.current?.removeAttribute("open");
+  useEffect(() => {
+    if (!at) return;
+    window.addEventListener("scroll", shut, true);
+    window.addEventListener("resize", shut);
+    return () => (window.removeEventListener("scroll", shut, true), window.removeEventListener("resize", shut));
+  }, [at]);
+  const item = "flex w-full items-center px-3 py-1.5 text-left text-[0.82rem] transition-colors hover:bg-surface-2";
+  const pick = (v: View) => (shut(), onPick(v));
+  return (
+    <details
+      ref={ref}
+      data-popover
+      className="inline-block"
+      onToggle={(e) => {
+        const d = e.currentTarget;
+        const r = d.querySelector("summary")!.getBoundingClientRect();
+        setAt(d.open ? { top: r.bottom + 4, right: window.innerWidth - r.right } : null);
+      }}
+    >
+      <summary
+        aria-label={t("tokens.actions", { name: tk.name })}
+        title={t("tokens.actions", { name: tk.name })}
+        className="flex h-7 w-7 cursor-pointer list-none items-center justify-center rounded-card text-muted transition-colors hover:bg-surface-2 hover:text-ink"
+      >
+        <span aria-hidden="true">⋯</span>
+      </summary>
+      <div style={at ?? undefined} className="fixed z-40 w-36 rounded-card border border-line bg-surface py-1 text-left shadow-warm">
+        <button type="button" className={`${item} text-ink`} onClick={() => pick({ is: "rotate", token: tk })}>{t("tokens.rotate")}</button>
+        <button type="button" className={`${item} text-state-failed`} onClick={() => pick({ is: "revoke", token: tk })}>{t("tokens.revoke")}</button>
+      </div>
+    </details>
+  );
 }
 
 /** One token's minutes of traffic, or nothing before the metrics arrive. */
@@ -123,7 +183,7 @@ function Spark({ e }: { e: TokenMetric | undefined }) {
 }
 
 export default function TokensRoute() {
-  const { t } = useT();
+  const { t, n } = useT();
   const { operator } = useSession();
   const qc = useQueryClient();
   const on = !!operator;
@@ -143,14 +203,16 @@ export default function TokensRoute() {
 
   // The answer of a create or a rotate holds the secret: it is dropped with the dialog, not left in the mutation.
   const reset = () => Object.values(w).forEach((m) => m.reset());
+  const [typed, setTyped] = useState("");
   const close = () => (reset(), setView(null));
-  const open = (v: View) => (reset(), setView(v));
+  const open = (v: View) => (reset(), setTyped(""), setView(v));
   const [kind, setKind] = useState<NewToken["kind"]>("gateway");
   const issued = (r: { token: TokenView; secret: string } | undefined, name: string) => r && setView({ is: "secret", name, secret: r.secret });
 
   if (!on) return <Page><PageHead title={t("tokens.title")} /><Empty msg={t("error.tokens_need_login")} /></Page>;
 
   const stale = list?.syncs.filter((s) => s.stale) ?? [];
+  const silent = list?.silent ?? [];
   const ents = metrics.data?.entities ?? [];
   const others = ents.filter((e) => e.token === "env" || e.token === "unknown");
   const failed = w.create.error ?? w.rotate.error ?? w.revoke.error;
@@ -170,8 +232,8 @@ export default function TokensRoute() {
   } else if (view?.is === "revoke") {
     const tk = view.token;
     title = t("tokens.revoke.title", { name: tk.name });
-    body = <p className="text-[0.82rem] text-muted">{t("tokens.revoke.lead")}</p>;
-    foot = <>{cancel}<button type="button" className={buttonClass("danger")} disabled={w.revoke.isPending} onClick={() => w.revoke.mutate(tk.id, { onSuccess: close })}>{t("tokens.revoke.submit")}</button></>;
+    body = <RevokeForm name={tk.name} typed={typed} onType={setTyped} onSubmit={() => w.revoke.mutate(tk.id, { onSuccess: close })} />;
+    foot = <>{cancel}<button type="submit" form={FORM} className={buttonClass("danger")} disabled={w.revoke.isPending || typed.trim() !== tk.name}>{t("tokens.revoke.submit")}</button></>;
   } else if (view?.is === "secret") {
     title = t("tokens.secret.title", { name: view.name });
     body = <Secret secret={view.secret} />;
@@ -182,12 +244,15 @@ export default function TokensRoute() {
     <Page>
       <PageHead title={t("tokens.title")} actions={<button type="button" className={buttonClass("primary")} onClick={() => (setKind("gateway"), open({ is: "create" }))}>{t("tokens.new")}</button>} />
       <p className="mb-4 max-w-3xl text-[13.5px] text-muted">{t("tokens.lead")}</p>
-      {stale.length > 0 && (
-        <div role="status" className="mb-4 rounded-card border border-state-queued/40 bg-state-queued/10 px-3 py-2 text-[0.82rem] text-ink">
-          <p>{t("tokens.stale")}</p>
-          <ul className="mt-1 font-mono text-[12px] text-muted">
-            {stale.map((s) => <li key={`${s.kind}/${s.owner}/${s.instance}`}>{`${s.kind} · ${s.owner} · ${s.instance}`}</li>)}
-          </ul>
+      {(stale.length > 0 || silent.length > 0) && (
+        <div role="status" className="mb-4 space-y-1 rounded-card border border-state-queued/40 bg-state-queued/10 px-3 py-2 text-[0.82rem] text-ink">
+          {stale.length > 0 && <>
+            <p>{t("tokens.stale")}</p>
+            <ul className="font-mono text-[12px] text-muted">
+              {stale.map((s) => <li key={`${s.kind}/${s.owner}/${s.instance}`}>{`${s.kind} · ${s.owner} · ${s.instance}`}</li>)}
+            </ul>
+          </>}
+          {silent.map((s) => <p key={`${s.kind}/${s.owner}`}>{n("tokens.silent", s.count, { service: `${s.kind} · ${s.owner}` })}</p>)}
         </div>
       )}
       {q.isError ? (
@@ -210,22 +275,15 @@ export default function TokensRoute() {
           </>}
         >
           {(list?.tokens ?? []).map((tk) => (
-            <tr key={tk.id} className="align-top">
+            <tr key={tk.id} className="align-middle">
               <Td edge="first"><span className="font-medium text-ink">{tk.name}</span></Td>
               <Td cls="font-mono text-[12px] whitespace-nowrap">{`${tk.kind} · ${tk.owner}`}</Td>
               <Td cls="font-mono text-[12px] max-[960px]:hidden">{tk.tenant || <span className="text-faint">—</span>}</Td>
               <Td cls="font-mono text-[12px] whitespace-nowrap max-[1180px]:hidden">{tk.prefix}…</Td>
               <Td cls="text-[12.5px] max-[960px]:hidden">{tk.lastUsedAt ? <ShortStamp at={tk.lastUsedAt} /> : <span className="text-faint">{t("tokens.never")}</span>}</Td>
               <Td cls="max-[1180px]:hidden"><Spark e={ents.find((e) => e.token === tk.id)} /></Td>
-              <Td cls="text-[12.5px]"><State tk={tk} /></Td>
-              <Td edge="last" cls="text-right whitespace-nowrap">
-                {!tk.revokedAt && (
-                  <span className="inline-flex gap-1.5">
-                    <button type="button" className={buttonClass("secondary", "small")} onClick={() => open({ is: "rotate", token: tk })}>{t("tokens.rotate")}</button>
-                    <button type="button" className={buttonClass("danger", "small")} onClick={() => open({ is: "revoke", token: tk })}>{t("tokens.revoke")}</button>
-                  </span>
-                )}
-              </Td>
+              <Td cls="text-[12.5px]"><State tk={tk} syncs={list?.syncs ?? []} /></Td>
+              <Td edge="last" cls="text-right whitespace-nowrap">{!tk.revokedAt && <RowMenu tk={tk} onPick={open} />}</Td>
             </tr>
           ))}
         </Table>
@@ -245,10 +303,10 @@ export default function TokensRoute() {
           </Card>
         </div>
       )}
-      <Drawer id="token-dialog" plain title={title} open={!!view} onHide={close} foot={foot}>
+      <Modal id="token-dialog" title={title} open={!!view} onClose={close} foot={foot}>
         {body}
         {failed && view?.is !== "secret" && <p role="alert" className="mt-3 text-[0.82rem] text-state-failed"><ErrorText error={failed} /></p>}
-      </Drawer>
+      </Modal>
     </Page>
   );
 }

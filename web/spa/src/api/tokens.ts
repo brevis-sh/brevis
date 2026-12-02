@@ -16,13 +16,16 @@ export type TokenView = {
   revokedAt: string | null;
   lastUsedAt: string | null;
   previousUntil: string | null;
-  /** Replicas that have not loaded the token's current set yet: where a revoke is not in force. */
+  /** Live replicas that have not confirmed a list newer than the token's last change: where it is not in force. */
   pending: string[];
 };
 export type SyncView = { kind: string; owner: string; instance: string; version: string; seenAt: string; stale: boolean };
+/** A service with more live pods (the metrics collector's count) than replicas that fetched their tokens lately. */
+export type SilentView = { kind: string; owner: string; count: number };
 export type TokensList = {
   tokens: TokenView[];
   syncs: SyncView[];
+  silent: SilentView[];
   targets: { gateway: string[]; endpoints: string[] };
   tenants: string[];
 };
