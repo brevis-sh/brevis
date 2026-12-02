@@ -1,5 +1,5 @@
 {
-  "_review": "full-file pass by a model acting as a native-level reviewer (not a human native speaker); a Latin-American speaker should still confirm the term choices that are a judgment call: 'enterrado' for the gateway's buried batches (streams.health.buried, delivering, delivery_failing, deadletter.metric), state.healthy (saludable), 'sin actividad' for state.quiet, 'Tiempo real' where other keys say stream (nav.streams, streams.title), 'Cargas por lotes', 'falla' (not 'fallo'), 'Reejecutar' (versus 'Volver a ejecutar'), 'Buffer' kept in Latin letters, and the tone of error.* and drawer.err.*. Tokens page (2026-12 fix wave): 'tokens de portador' kept for bearer tokens; 'superposición' is the one word for the grace overlap; 'obtener'/'pedir' for a service fetching its tokens.",
+  "_review": "full-file pass by a model acting as a native-level reviewer (not a human native speaker); a Latin-American speaker should still confirm the term choices that are a judgment call: 'enterrado' for the gateway's buried batches (streams.health.buried, delivering, delivery_failing, deadletter.metric), state.healthy (saludable), 'sin actividad' for state.quiet, 'Tiempo real' where other keys say stream (nav.streams, streams.title), 'Cargas por lotes', 'falla' (not 'fallo'), 'Reejecutar' (versus 'Volver a ejecutar'), 'Buffer' kept in Latin letters, and the tone of error.* and drawer.err.*. Tokens page (2026-12 fix wave): 'tokens de portador' kept for bearer tokens; 'superposición' is the one word for the grace overlap; 'obtener' is the one verb for a service fetching its tokens (tokens.stale, tokens.silent, tokens.unfetched).",
   "app.not_found": "No encontrado.",
   "auto.adjusted_at": "el reloj a usar en lugar de now()",
   "auto.date": "día UTC de adjusted_at — la partición",
@@ -1078,8 +1078,8 @@
   "tokens.secret.done": "Listo",
   "tokens.secret.title": "Secreto de {name}",
   "tokens.secret.warn": "Cópielo ahora. Este secreto no volverá a mostrarse.",
-  "tokens.stale": "Estos servicios llevan más de 2 minutos sin pedir sus tokens, así que es posible que una revocación o rotación aún no esté vigente allí:",
-  "tokens.silent": {"one": "{count} réplica de {service} lleva más de 2 minutos sin pedir sus tokens", "other": "{count} réplicas de {service} llevan más de 2 minutos sin pedir sus tokens"},
+  "tokens.stale": "Estos servicios llevan más de 2 minutos sin obtener sus tokens, así que es posible que una revocación o rotación aún no esté vigente allí:",
+  "tokens.silent": {"one": "{count} réplica de {service} lleva más de 2 minutos sin obtener sus tokens", "other": "{count} réplicas de {service} llevan más de 2 minutos sin obtener sus tokens"},
   "tokens.state.active": "Activo",
   "tokens.state.revoked": "Revocado",
   "tokens.state.rotating": "En rotación hasta {when}",

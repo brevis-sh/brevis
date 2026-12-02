@@ -14,15 +14,29 @@ export function Modal({ id, title, open, onClose, foot, children }: { id: string
   const { t } = useT();
   const ref = useRef<HTMLDialogElement>(null);
 
+  const opener = useRef<Element | null>(null);
+
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
-    if (open && !d.open) d.showModal();
+    if (open && !d.open) {
+      opener.current = document.activeElement;
+      d.showModal();
+    }
     if (!open && d.open) d.close();
   }, [open]);
 
+  // Back to the opener: browsers that leave the focus on <body>, or in the closed dialog, would send a
+  // keyboard user back to the top of the page.
+  const closed = () => {
+    const from = opener.current;
+    opener.current = null;
+    if (open) onClose();
+    if (from instanceof HTMLElement && from.isConnected && (document.activeElement === document.body || ref.current?.contains(document.activeElement))) from.focus();
+  };
+
   return (
-    <dialog ref={ref} id={id} className="modal" aria-labelledby={`${id}-title`} onClose={() => open && onClose()} {...backdropClose(() => ref.current?.close())}>
+    <dialog ref={ref} id={id} className="modal" aria-labelledby={`${id}-title`} onClose={closed} {...backdropClose(() => ref.current?.close())}>
       <header className="dialog-head">
         <h2 id={`${id}-title`} className="text-[0.95rem] font-semibold text-ink">
           {title}

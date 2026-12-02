@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ErrorText } from "../api/errors";
 import { useData } from "../api/live";
@@ -133,40 +133,46 @@ function State({ tk, syncs }: { tk: TokenView; syncs: SyncView[] }) {
 }
 
 // A row's Rotate and Revoke, behind one button. A <details data-popover>, so the account menu's dismiss
-// handler closes it on Escape or a click elsewhere. The panel is position: fixed at the button, so the
-// table's overflow (it scrolls sideways) does not clip it, not even on the last row; a scroll closes it.
+// handler closes it on Escape or a click elsewhere (onToggle keeps `open` in step with that). The panel is
+// position: fixed at the button, placed in a layout effect, before the first paint: the table's overflow
+// (it scrolls sideways) does not clip it, not even on the last row, and it opens upward when the viewport
+// has no room below. A scroll or a resize closes it.
 function RowMenu({ tk, onPick }: { tk: TokenView; onPick: (v: View) => void }) {
   const { t } = useT();
   const ref = useRef<HTMLDetailsElement>(null);
-  const [at, setAt] = useState<{ top: number; right: number } | null>(null);
-  const shut = () => ref.current?.removeAttribute("open");
+  const panel = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+  useLayoutEffect(() => {
+    const p = panel.current;
+    const r = ref.current?.querySelector("summary")?.getBoundingClientRect();
+    if (!open || !p || !r) return;
+    const gap = 4;
+    const up = r.bottom + gap + p.offsetHeight > window.innerHeight && r.top - gap - p.offsetHeight >= 0;
+    p.style.top = `${up ? r.top - gap - p.offsetHeight : r.bottom + gap}px`;
+    p.style.right = `${window.innerWidth - r.right}px`;
+  }, [open]);
   useEffect(() => {
-    if (!at) return;
+    if (!open) return;
+    const shut = () => setOpen(false);
     window.addEventListener("scroll", shut, true);
     window.addEventListener("resize", shut);
     return () => (window.removeEventListener("scroll", shut, true), window.removeEventListener("resize", shut));
-  }, [at]);
+  }, [open]);
   const item = "flex w-full items-center px-3 py-1.5 text-left text-[0.82rem] transition-colors hover:bg-surface-2";
-  const pick = (v: View) => (shut(), onPick(v));
+  // The focus goes back to the "⋯" first: the modal returns it to whatever had it when it opened, and a
+  // button inside a closed <details> is nowhere a keyboard user can be.
+  const pick = (v: View) => (setOpen(false), ref.current?.querySelector("summary")?.focus(), onPick(v));
   return (
-    <details
-      ref={ref}
-      data-popover
-      className="inline-block"
-      onToggle={(e) => {
-        const d = e.currentTarget;
-        const r = d.querySelector("summary")!.getBoundingClientRect();
-        setAt(d.open ? { top: r.bottom + 4, right: window.innerWidth - r.right } : null);
-      }}
-    >
+    <details ref={ref} data-popover className="inline-block" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary
         aria-label={t("tokens.actions", { name: tk.name })}
         title={t("tokens.actions", { name: tk.name })}
+        onClick={(e) => (e.preventDefault(), setOpen((o) => !o))}
         className="flex h-7 w-7 cursor-pointer list-none items-center justify-center rounded-card text-muted transition-colors hover:bg-surface-2 hover:text-ink"
       >
         <span aria-hidden="true">⋯</span>
       </summary>
-      <div style={at ?? undefined} className="fixed z-40 w-36 rounded-card border border-line bg-surface py-1 text-left shadow-warm">
+      <div ref={panel} className="fixed z-40 w-36 rounded-card border border-line bg-surface py-1 text-left shadow-warm">
         <button type="button" className={`${item} text-ink`} onClick={() => pick({ is: "rotate", token: tk })}>{t("tokens.rotate")}</button>
         <button type="button" className={`${item} text-state-failed`} onClick={() => pick({ is: "revoke", token: tk })}>{t("tokens.revoke")}</button>
       </div>
@@ -202,7 +208,15 @@ export default function TokensRoute() {
   }, [waiting, qc]);
 
   // The answer of a create or a rotate holds the secret: it is dropped with the dialog, not left in the mutation.
-  const reset = () => Object.values(w).forEach((m) => m.reset());
+  // One write at a time: Enter pressed twice submits twice before isPending re-renders, so a ref, not the
+  // mutation's state, says a write is in flight. Cleared when it settles and on every close.
+  const busy = useRef(false);
+  const once = (run: (done: () => void) => void) => {
+    if (busy.current) return;
+    busy.current = true;
+    run(() => (busy.current = false));
+  };
+  const reset = () => ((busy.current = false), Object.values(w).forEach((m) => m.reset()));
   const [typed, setTyped] = useState("");
   const close = () => (reset(), setView(null));
   const open = (v: View) => (reset(), setTyped(""), setView(v));
@@ -222,17 +236,17 @@ export default function TokensRoute() {
   let foot: React.ReactNode = null;
   const cancel = <button type="button" className={buttonClass()} onClick={close}>{t("tokens.cancel")}</button>;
   if (view?.is === "create" && list) {
-    body = <CreateForm list={list} kind={kind} onKind={setKind} onSubmit={(b) => w.create.mutate(b, { onSuccess: (r) => issued(r, b.name) })} />;
+    body = <CreateForm list={list} kind={kind} onKind={setKind} onSubmit={(b) => once((done) => w.create.mutate(b, { onSuccess: (r) => issued(r, b.name), onSettled: done }))} />;
     foot = <>{cancel}<button type="submit" form={FORM} className={buttonClass("primary")} disabled={w.create.isPending || list.targets[kind].length === 0}>{t("tokens.create.submit")}</button></>;
   } else if (view?.is === "rotate") {
     const tk = view.token;
     title = t("tokens.rotate.title", { name: tk.name });
-    body = <RotateForm onSubmit={(graceSeconds) => w.rotate.mutate({ id: tk.id, graceSeconds }, { onSuccess: (r) => issued(r, tk.name) })} />;
+    body = <RotateForm onSubmit={(graceSeconds) => once((done) => w.rotate.mutate({ id: tk.id, graceSeconds }, { onSuccess: (r) => issued(r, tk.name), onSettled: done }))} />;
     foot = <>{cancel}<button type="submit" form={FORM} className={buttonClass("primary")} disabled={w.rotate.isPending}>{t("tokens.rotate.submit")}</button></>;
   } else if (view?.is === "revoke") {
     const tk = view.token;
     title = t("tokens.revoke.title", { name: tk.name });
-    body = <RevokeForm name={tk.name} typed={typed} onType={setTyped} onSubmit={() => w.revoke.mutate(tk.id, { onSuccess: close })} />;
+    body = <RevokeForm name={tk.name} typed={typed} onType={setTyped} onSubmit={() => once((done) => w.revoke.mutate(tk.id, { onSuccess: close, onSettled: done }))} />;
     foot = <>{cancel}<button type="submit" form={FORM} className={buttonClass("danger")} disabled={w.revoke.isPending || typed.trim() !== tk.name}>{t("tokens.revoke.submit")}</button></>;
   } else if (view?.is === "secret") {
     title = t("tokens.secret.title", { name: view.name });

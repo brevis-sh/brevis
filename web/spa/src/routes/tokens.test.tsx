@@ -141,6 +141,36 @@ describe("Tokens screen", () => {
     await waitFor(() => expect(posts).toEqual([{ path: "/api/tokens/t1/revoke", body: {} }]));
   });
 
+  it("Enter twice on revoke posts once", async () => {
+    tokens = () => list([token()]);
+    renderApp(<TokensRoute />, { at: "/tokens" });
+    await screen.findByText("ci");
+    fireEvent.click(screen.getByLabelText("[tokens.actions]"));
+    fireEvent.click(screen.getByRole("button", { name: "[tokens.revoke]" }));
+    const input = await screen.findByLabelText("[tokens.revoke.confirm]");
+    fireEvent.change(input, { target: { value: "ci" } });
+    fireEvent.submit(input.closest("form")!);
+    fireEvent.submit(input.closest("form")!);
+    await waitFor(() => expect(posts.length).toBeGreaterThan(0));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(posts).toEqual([{ path: "/api/tokens/t1/revoke", body: {} }]);
+  });
+
+  it("closing a modal opened from the row menu gives the focus back to the menu's button", async () => {
+    tokens = () => list([token()]);
+    renderApp(<TokensRoute />, { at: "/tokens" });
+    await screen.findByText("ci");
+    const menu = screen.getByLabelText("[tokens.actions]");
+    fireEvent.click(menu);
+    expect(menu.closest("details")!.open).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "[tokens.rotate]" }));
+    expect(menu.closest("details")!.open).toBe(false);
+    const x = await screen.findByRole("button", { name: "[dialog.close]" });
+    x.focus();
+    fireEvent.click(x);
+    await waitFor(() => expect(document.activeElement).toBe(menu));
+  });
+
   it("a revoked token has no actions menu", async () => {
     tokens = () => list([token({ revokedAt: "2026-02-01T00:00:00Z" })]);
     renderApp(<TokensRoute />, { at: "/tokens" });
