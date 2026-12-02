@@ -152,7 +152,7 @@ call.
 ### Metrics per token
 
 - sql-api and gateway export **their own token counters** (requests, refusals,
-  errors, latency) labelled only by token id; env keys are one `token="env"`
+  errors, latency) labeled only by token id; env keys are one `token="env"`
   series and unknown keys `token="unknown"`, so guesses create no series. No
   token × endpoint/stream breakdown.
 - The collector writes them under a new kind, `tokens`, in `metric_minutes`

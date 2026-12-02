@@ -3,6 +3,7 @@ import { useConfig } from "../api/session";
 import { useT } from "../i18n";
 import { Icon } from "../ui/icon";
 import { Ghost } from "../ui/skeleton";
+import { PrefsBar } from "./prefs-bar";
 import { groups, metaFor, projectsSection, useCurrentCrumb } from "./nav";
 import { setDrawer, useDrawerOpen } from "./prefs";
 
@@ -76,6 +77,7 @@ export function Topbar() {
           )}
         </nav>
       )}
+      <PrefsBar />
     </header>
   );
 }
