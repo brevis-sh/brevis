@@ -4,7 +4,7 @@ import { useT } from "../i18n";
 import { Icon } from "../ui/icon";
 import { Ghost } from "../ui/skeleton";
 import { PrefsBar } from "./prefs-bar";
-import { groups, metaFor, projectsSection, useCurrentCrumb } from "./nav";
+import { groups, metaFor, projectsSection, tokensSection, useCurrentCrumb } from "./nav";
 import { setDrawer, useDrawerOpen } from "./prefs";
 
 // Where the page is: the section's group, the section, and the page's own name
@@ -18,7 +18,7 @@ export function Topbar() {
   const meta = metaFor(pathname);
 
   let group = "";
-  let section = meta?.section === projectsSection.key ? projectsSection : undefined;
+  let section = [projectsSection, tokensSection].find((s) => s.key === meta?.section);
   if (!section) {
     for (const g of groups(sql)) {
       const s = g.sections.find((x) => x.key === meta?.section);

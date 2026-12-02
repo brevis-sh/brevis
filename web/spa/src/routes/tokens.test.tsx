@@ -91,4 +91,35 @@ describe("Tokens screen", () => {
     expect(within(banner).getByText(/gateway · ingest · gw-old/)).toBeTruthy();
     expect(within(banner).queryByText(/gw-fine/)).toBeNull();
   });
+
+  it("closing the dialog leaves no secret in the mutation cache", async () => {
+    tokens = () => list([token()]);
+    const { qc } = renderApp(<TokensRoute />, { at: "/tokens" });
+    await screen.findByText("ci");
+    fireEvent.click(screen.getByRole("button", { name: "[tokens.new]" }));
+    fireEvent.change(screen.getByLabelText("[tokens.field.name]"), { target: { value: "reports" } });
+    fireEvent.click(screen.getByRole("button", { name: "[tokens.create.submit]" }));
+    await screen.findByText(SECRET);
+    fireEvent.click(screen.getByRole("button", { name: "[tokens.secret.done]" }));
+    await waitFor(() => expect(JSON.stringify(qc.getMutationCache().getAll().map((m) => m.state.data ?? null))).not.toContain("secret"));
+  });
+
+  it("rotate offers 24 hours by default and posts the grace in seconds", async () => {
+    tokens = () => list([token()]);
+    renderApp(<TokensRoute />, { at: "/tokens" });
+    await screen.findByText("ci");
+    fireEvent.click(screen.getByRole("button", { name: "[tokens.rotate]" }));
+    expect((screen.getByLabelText("[tokens.field.grace]") as HTMLSelectElement).value).toBe("86400");
+    fireEvent.click(screen.getByRole("button", { name: "[tokens.rotate.submit]" }));
+    expect(await screen.findByText(SECRET)).toBeTruthy();
+    expect(posts).toEqual([{ path: "/api/tokens/t1/rotate", body: { graceSeconds: 86400 } }]);
+  });
+
+  it("a kind with no known service says so and cannot be created", async () => {
+    tokens = () => ({ ...list([]), targets: { gateway: [], endpoints: ["metrics-api"] } });
+    renderApp(<TokensRoute />, { at: "/tokens" });
+    fireEvent.click(await screen.findByRole("button", { name: "[tokens.new]" }));
+    expect(await screen.findByText("[tokens.none.gateway]")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "[tokens.create.submit]" }) as HTMLButtonElement).disabled).toBe(true);
+  });
 });
