@@ -337,7 +337,7 @@ func TestANameLongerThanTheEnginesOwnerLimitIsRefused(t *testing.T) {
 
 // ONE MALFORMED ENTRY IS SKIPPED, NOT THE LIST: the rest is in force (a revoke
 // in it too), and the version is not taken, so the engine sends the list again
-// and the console keeps this replica pending.
+// and the console keeps this replica pending (it reports holding none).
 func TestAMalformedEntryIsSkippedAndTheVersionIsNotTaken(t *testing.T) {
 	eng := newFakeEngine(t)
 	eng.set("v1", tok("tok_1", "console-key-0123456789abcdef012345", "acme"))
@@ -368,8 +368,8 @@ func TestAMalformedEntryIsSkippedAndTheVersionIsNotTaken(t *testing.T) {
 			t.Errorf("%v: the skip was not logged: %q", bad, log.String())
 		}
 		syncOnce(t, s)
-		if h := eng.last().Have; h != "v1" {
-			t.Errorf("%v: the next sync says it holds %q; want v1, the version is not taken", bad, h)
+		if h := eng.last().Have; h != "" {
+			t.Errorf("%v: the next sync says it holds %q; want none, the version is not taken", bad, h)
 		}
 	}
 }
@@ -447,5 +447,36 @@ func TestPrimeLetsConsoleKeysInBeforeTheFirstRequest(t *testing.T) {
 	dead.Prime(context.Background()) // must return, and stay closed
 	if rec := withKey(dead, "/v1/clicks", "console-key-0123456789abcdef012345"); rec.Code != http.StatusUnauthorized {
 		t.Errorf("%d", rec.Code)
+	}
+}
+
+// A PARTIAL LIST MUST NOT LEAVE AN OLD VERSION TO MATCH: versions are content
+// hashes, so once a token made in a partial list is revoked the engine's
+// version can return to the one before it. The service must still fetch and
+// apply that list, and the revoked token must be refused.
+func TestAVersionThatReturnsAfterAPartialListStillRevokes(t *testing.T) {
+	eng := newFakeEngine(t)
+	first, second := "console-key-0123456789abcdef012345", "second-key-0123456789abcdef0123456"
+	eng.set("v0", tok("tok_1", first, "acme"))
+	s := consoleServer(t, eng.srv.URL, "")
+	s.tokens.log = io.Discard
+	syncOnce(t, s)
+	eng.set("v1", tok("tok_1", first, "acme"), tok("tok_2", second, "acme"), map[string]string{"id": "bad", "hash": "zz", "tenant": "acme"})
+	syncOnce(t, s)
+	if rec := withKey(s, "/v1/clicks", second); rec.Code != http.StatusOK {
+		t.Fatalf("the partial list was not applied: %d", rec.Code)
+	}
+	// tok_2 revoked and the bad entry gone: the set, and so the version, is v0 again.
+	eng.set("v0", tok("tok_1", first, "acme"))
+	syncOnce(t, s)
+	if rec := withKey(s, "/v1/clicks", second); rec.Code != http.StatusUnauthorized {
+		t.Errorf("the revoked token still authenticates after the version returned: %d", rec.Code)
+	}
+	if rec := withKey(s, "/v1/clicks", first); rec.Code != http.StatusOK {
+		t.Errorf("the remaining token = %d", rec.Code)
+	}
+	syncOnce(t, s)
+	if h := eng.last().Have; h != "v0" {
+		t.Errorf("after a whole list the service holds %q; want v0", h)
 	}
 }

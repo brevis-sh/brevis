@@ -340,7 +340,7 @@ func TestMoreThanAThousandUsedTokensAreReportedOverSeveralSyncs(t *testing.T) {
 
 // ONE MALFORMED ENTRY IS SKIPPED, NOT THE LIST: the rest is in force (a revoke
 // in it too), and the version is not taken, so the engine sends the list again
-// and the console keeps this replica pending. A tenant on a gateway token is
+// and the console keeps this replica pending (it reports holding none). A tenant on a gateway token is
 // one of the malformed cases.
 func TestAMalformedEntryIsSkippedAndTheVersionIsNotTaken(t *testing.T) {
 	eng := newFakeEngine(t)
@@ -368,8 +368,8 @@ func TestAMalformedEntryIsSkippedAndTheVersionIsNotTaken(t *testing.T) {
 			t.Errorf("%v: the malformed entry authenticates: %d", bad, got)
 		}
 		srv.Prime(context.Background())
-		if h := eng.last().Have; h != "v1" {
-			t.Errorf("%v: the next sync says it holds %q; want v1, the version is not taken", bad, h)
+		if h := eng.last().Have; h != "" {
+			t.Errorf("%v: the next sync says it holds %q; want none, the version is not taken", bad, h)
 		}
 	}
 }
@@ -552,5 +552,35 @@ func TestPrimeReturnsAndStaysClosedWhenTheEngineIsDown(t *testing.T) {
 	}
 	if srv.TokensFrom() == "" {
 		t.Error("the banner needs to know console tokens are on")
+	}
+}
+
+// A PARTIAL LIST MUST NOT LEAVE AN OLD VERSION TO MATCH: versions are content
+// hashes, so once a token made in a partial list is revoked the engine's
+// version can return to the one before it. The gateway must still fetch and
+// apply that list, and the revoked token must be refused.
+func TestAVersionThatReturnsAfterAPartialListStillRevokes(t *testing.T) {
+	eng := newFakeEngine(t)
+	second := "second-key-0123456789abcdef0123456"
+	eng.set("v0", tok("tok_1", consoleKey, ""))
+	srv, ts := consoleGateway(t, eng.srv.URL, "")
+	srv.Prime(context.Background())
+	eng.set("v1", tok("tok_1", consoleKey, ""), tok("tok_2", second, ""), map[string]string{"id": "bad", "hash": "zz", "tenant": ""})
+	srv.Prime(context.Background())
+	if got := call(t, ts, http.MethodPost, "/v1/clicks", second); got != http.StatusAccepted {
+		t.Fatalf("the partial list was not applied: %d", got)
+	}
+	// tok_2 revoked and the bad entry gone: the set, and so the version, is v0 again.
+	eng.set("v0", tok("tok_1", consoleKey, ""))
+	srv.Prime(context.Background())
+	if got := call(t, ts, http.MethodPost, "/v1/clicks", second); got != http.StatusUnauthorized {
+		t.Errorf("the revoked token still authenticates after the version returned: %d", got)
+	}
+	if got := call(t, ts, http.MethodPost, "/v1/clicks", consoleKey); got != http.StatusAccepted {
+		t.Errorf("the remaining token = %d", got)
+	}
+	srv.Prime(context.Background())
+	if h := eng.last().Have; h != "v0" {
+		t.Errorf("after a whole list the gateway holds %q; want v0", h)
 	}
 }

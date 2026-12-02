@@ -198,9 +198,14 @@ func (s *tokenSource) exchange(ctx context.Context) error {
 	}
 	ring, skipped := s.merge(reply)
 	s.ring, s.synced = ring, true
-	// A SKIPPED ENTRY KEEPS THE OLD VERSION: the engine resends the whole list
-	// on the next sync, and the console keeps this replica pending, which is
-	// the truth: it does not hold that version.
+	// A SKIPPED ENTRY TAKES NO VERSION: have becomes "", which no engine
+	// version equals, so the next sync gets and applies the whole list again,
+	// and the console keeps this replica pending, which is the truth. Keeping
+	// the previous version instead would be a revocation bypass: versions are
+	// content hashes, a later list (a token created, then revoked) can hash
+	// back to it, the engine would answer "unchanged", and this ring, built
+	// from another list, would keep the revoked token.
+	s.have = ""
 	if len(skipped) == 0 {
 		s.have = reply.Version
 	} else {
