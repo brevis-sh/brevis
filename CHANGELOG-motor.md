@@ -26,7 +26,7 @@ The engine's tag is `vX.Y.Z`, with no prefix; the SDK's carries `sdk/`.
 - **`BREVIS_INTERNAL_TOKEN`** (32+ characters, no surrounding whitespace) switches on `POST /api/internal/tokens`, the endpoint the services poll for their tokens; unset, it is a 404. Helm: `internalTokenSecret`, a Secret with key `token`.
 - **Per-token metrics**: the scheduler stores the services' `brevis_token_*` series under a new `tokens` kind in `metric_minutes`, keyed by token id. The `brevis.sh/metrics-name` annotation must equal the service's `name:`, which is the token's owner ([`docs/OBSERVABILITY.md`](docs/OBSERVABILITY.md)).
 - Needs `brevis-sql-api` 0.9.0 and the gateway 0.34.0 on the service side.
-- Follow-up, not in this release: a per-token detail chart (refusals, errors, latency); the Tokens page shows a requests sparkline per token.
+- Follow-up, not in this release (see [`TODO.md`](TODO.md)): a per-token detail chart (refusals, errors, latency), and a credential per service for the token sync; the Tokens page shows each token's request rate and its last 30 minutes, like Streams and Endpoints.
 
 ### Changed: theme, language and shortcuts moved to the top bar
 
