@@ -22,10 +22,11 @@ The engine's tag is `vX.Y.Z`, with no prefix; the SDK's carries `sdk/`.
 
 ### Added: API tokens managed in the console
 
-- **A Tokens page** (account menu → Tokens, with a login) creates, rotates and revokes the keys that `brevis-sql-api` and the gateway accept, so none of it is a redeploy. The secret is shown once; afterwards only a prefix identifies it. Rotation keeps the token id, and so its metrics history, and leaves the old secret working for a grace of none, 1 hour, 24 hours or 7 days. A revoke reads pending until every service has confirmed the new list, and a service whose list is more than 2 minutes old is flagged as stale.
+- **A Tokens page** (account menu → Tokens, with a login) creates, rotates and revokes the keys that `brevis-sql-api` and the gateway accept, so none of it is a redeploy. The secret is shown once; afterwards only a prefix identifies it. Rotation keeps the token id, and so its metrics history, and leaves the old secret working for a grace of none, 1 hour, 24 hours or 7 days. A change (create, rotate, revoke) reads pending on each live replica until it confirms a list newer than the change; a replica whose list is more than 2 minutes old is flagged as stale, and so is a service with more live pods (as the metrics collector counts them) than replicas that fetched their tokens. A second rotation inside a grace keeps the oldest secret working and never shortens the grace.
 - **`BREVIS_INTERNAL_TOKEN`** (32+ characters, no surrounding whitespace) switches on `POST /api/internal/tokens`, the endpoint the services poll for their tokens; unset, it is a 404. Helm: `internalTokenSecret`, a Secret with key `token`.
 - **Per-token metrics**: the scheduler stores the services' `brevis_token_*` series under a new `tokens` kind in `metric_minutes`, keyed by token id. The `brevis.sh/metrics-name` annotation must equal the service's `name:`, which is the token's owner ([`docs/OBSERVABILITY.md`](docs/OBSERVABILITY.md)).
 - Needs `brevis-sql-api` 0.9.0 and the gateway 0.34.0 on the service side.
+- Follow-up, not in this release: a per-token detail chart (refusals, errors, latency); the Tokens page shows a requests sparkline per token.
 
 ### Changed: theme, language and shortcuts moved to the top bar
 
