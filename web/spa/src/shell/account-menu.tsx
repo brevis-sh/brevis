@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { Link } from "react-router";
 import { postJSON } from "../api/client";
 import { clearSeen } from "../ui/seen";
 import { useConfig, useSession } from "../api/session";
@@ -135,6 +136,12 @@ export function AccountMenu() {
       <div className="absolute right-0 bottom-full left-0 z-20 mb-1 rounded-card border border-line bg-surface shadow-warm">
         <VersionRow />
         <div className="border-t border-line-soft py-1">
+          {operator && (
+            <Link to="/tokens" className={row} onClick={closeMenus}>
+              <Icon name="key-round" className={glyph} />
+              {t("tokens.title")}
+            </Link>
+          )}
           <a href={docs} target="_blank" rel="noreferrer" className={row}>
             <svg className={glyph} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">
               <path d="M3 2.5h6.5L13 6v7.5H3z" />

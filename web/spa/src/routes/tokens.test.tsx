@@ -1,0 +1,94 @@
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { TokensList, TokenView } from "../api/tokens";
+import { renderApp } from "../test/harness";
+import TokensRoute from "./tokens";
+
+// The event stream is not under test here: a screen with no live connection polls.
+vi.mock("../live/connection", () => ({ subscribe: () => () => {}, isUp: () => true, watchUp: () => () => {} }));
+
+const SECRET = "brv_0123456789abcdef0123456789abcdef0123456789abcdef";
+
+const token = (over: Partial<TokenView> = {}): TokenView => ({
+  id: "t1", name: "ci", kind: "gateway", owner: "ingest", tenant: "", prefix: "brv_abcd1234", createdAt: "2026-01-01T00:00:00Z",
+  rotatedAt: null, revokedAt: null, lastUsedAt: null, previousUntil: null, pending: [], ...over,
+});
+const list = (tokens: TokenView[], syncs: TokensList["syncs"] = []): TokensList => ({
+  tokens, syncs, targets: { gateway: ["ingest"], endpoints: ["metrics-api"] }, tenants: ["acme"],
+});
+
+let tokens: () => TokensList;
+let posts: { path: string; body: unknown }[];
+
+beforeEach(() => {
+  posts = [];
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+    let body: unknown = {};
+    if (init?.method === "POST") {
+      posts.push({ path: url, body: JSON.parse(String(init.body ?? "null")) });
+      body = url.endsWith("/revoke") ? { token: token({ revokedAt: "2026-02-01T00:00:00Z" }) } : { token: token({ id: "t2" }), secret: SECRET };
+      return { status: url.endsWith("/revoke") ? 200 : 201, ok: true, redirected: false, json: async () => body } as Response;
+    }
+    if (url.startsWith("/api/tokens")) body = tokens();
+    if (url.startsWith("/api/metrics/tokens")) body = { configured: true, since: "", intervalSec: 15, window: { start: 0, minutes: 30 }, owners: [], total: {}, entities: [] };
+    return { status: 200, ok: true, redirected: false, json: async () => body } as Response;
+  }));
+  if (!HTMLDialogElement.prototype.showModal) {
+    HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) { this.setAttribute("open", ""); };
+    HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) { this.removeAttribute("open"); this.dispatchEvent(new Event("close")); };
+  }
+});
+afterEach(() => vi.unstubAllGlobals());
+
+describe("Tokens screen", () => {
+  it("the secret is shown once and gone after closing", async () => {
+    tokens = () => list([token()]);
+    const { container, qc } = renderApp(<TokensRoute />, { at: "/tokens" });
+    await screen.findByText("ci");
+
+    fireEvent.click(screen.getByRole("button", { name: "[tokens.new]" }));
+    fireEvent.change(screen.getByLabelText("[tokens.field.name]"), { target: { value: "reports" } });
+    fireEvent.change(screen.getByLabelText("[tokens.field.owner]"), { target: { value: "ingest" } });
+    fireEvent.click(screen.getByRole("button", { name: "[tokens.create.submit]" }));
+
+    expect(await screen.findByText(SECRET)).toBeTruthy();
+    expect(screen.getByText("[tokens.secret.warn]")).toBeTruthy();
+    expect(posts).toEqual([{ path: "/api/tokens", body: { name: "reports", kind: "gateway", owner: "ingest", tenant: "" } }]);
+
+    fireEvent.click(screen.getByRole("button", { name: "[dialog.close]" }));
+    await waitFor(() => expect(container.textContent).not.toContain(SECRET));
+    // Nowhere else it could have been kept.
+    expect(JSON.stringify(qc.getQueryCache().getAll().map((q) => q.state.data))).not.toContain(SECRET);
+    expect(JSON.stringify(sessionStorage) + JSON.stringify(localStorage)).not.toContain(SECRET);
+  });
+
+  it("revoke shows pending services until they sync", async () => {
+    tokens = () => list([token()]);
+    const { qc } = renderApp(<TokensRoute />, { at: "/tokens" });
+    await screen.findByText("ci");
+
+    fireEvent.click(screen.getByRole("button", { name: "[tokens.revoke]" }));
+    fireEvent.click(await screen.findByRole("button", { name: "[tokens.revoke.submit]" }));
+
+    tokens = () => list([token({ revokedAt: "2026-02-01T00:00:00Z", pending: ["gw-7f9"] })]);
+    expect(await screen.findByText(/gw-7f9/)).toBeTruthy();
+    expect(posts[0]).toEqual({ path: "/api/tokens/t1/revoke", body: {} });
+
+    tokens = () => list([token({ revokedAt: "2026-02-01T00:00:00Z", pending: [] })]);
+    act(() => void qc.invalidateQueries({ queryKey: ["tokens"] }));
+    await waitFor(() => expect(screen.queryByText(/gw-7f9/)).toBeNull());
+    expect(screen.getByText("[tokens.state.revoked]")).toBeTruthy();
+  });
+
+  it("a stale service shows a warning", async () => {
+    tokens = () =>
+      list([token()], [
+        { kind: "gateway", owner: "ingest", instance: "gw-old", version: "v1", seenAt: "2026-01-01T00:00:00Z", stale: true },
+        { kind: "gateway", owner: "ingest", instance: "gw-fine", version: "v1", seenAt: "2026-01-01T00:00:00Z", stale: false },
+      ]);
+    renderApp(<TokensRoute />, { at: "/tokens" });
+    const banner = await screen.findByRole("status");
+    expect(within(banner).getByText(/gateway · ingest · gw-old/)).toBeTruthy();
+    expect(within(banner).queryByText(/gw-fine/)).toBeNull();
+  });
+});

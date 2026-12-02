@@ -1,0 +1,248 @@
+import { useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { ErrorText } from "../api/errors";
+import { useData } from "../api/live";
+import { useSession } from "../api/session";
+import { useTokenWrites, type NewToken, type TokenView, type TokensList } from "../api/tokens";
+import { useT } from "../i18n";
+import { buttonClass } from "../ui/button";
+import { CopyButton } from "../ui/copy";
+import { Drawer } from "../ui/drawer";
+import { Card, Empty, Page, PageHead, ShortStamp } from "../ui/kit";
+import { Trend } from "../ui/metrics/charts";
+import { sumSeries, TOKEN_KEYS, TOPIC_TOKENS, useCounts, useTokensMetrics } from "../ui/metrics/hooks";
+import type { TokenMetric } from "../ui/metrics/types";
+import { Row, Table, Td, Th } from "../ui/table";
+import { useBrief } from "../ui/format";
+
+const field = "h-8 w-full rounded-card border border-line bg-surface px-2.5 text-[0.82rem] text-ink";
+// The overlaps a rotation offers, in seconds (internal/api/tokens_api.go graceChoices); 24 h is the default.
+const GRACES = [0, 3600, 86400, 604800] as const;
+const FORM = "token-form";
+
+type View = { is: "create" } | { is: "rotate"; token: TokenView } | { is: "revoke"; token: TokenView } | { is: "secret"; name: string; secret: string };
+
+function Field({ id, label, children }: { id: string; label: string; children: React.ReactNode }) {
+  return (
+    <div className="mb-3">
+      <label htmlFor={id} className="mb-1 block text-[0.78rem] text-muted">{label}</label>
+      {children}
+    </div>
+  );
+}
+
+function CreateForm({ list, onSubmit }: { list: TokensList; onSubmit: (b: NewToken) => void }) {
+  const { t } = useT();
+  const [name, setName] = useState("");
+  const [kind, setKind] = useState<NewToken["kind"]>("gateway");
+  const owners = list.targets[kind];
+  const [owner, setOwner] = useState(list.targets.gateway[0] ?? "");
+  const [tenant, setTenant] = useState("");
+  const pick = (k: NewToken["kind"]) => (setKind(k), setOwner(list.targets[k][0] ?? ""), setTenant(""));
+  return (
+    <form
+      id={FORM}
+      onSubmit={(e) => {
+        e.preventDefault();
+        onSubmit({ name, kind, owner, tenant: kind === "endpoints" ? tenant : "" });
+      }}
+    >
+      <Field id="tk-name" label={t("tokens.field.name")}>
+        <input id="tk-name" className={field} value={name} maxLength={80} required autoComplete="off" onChange={(e) => setName(e.target.value)} />
+      </Field>
+      <Field id="tk-kind" label={t("tokens.field.kind")}>
+        <select id="tk-kind" className={field} value={kind} onChange={(e) => pick(e.target.value as NewToken["kind"])}>
+          <option value="gateway">{t("tokens.kind.gateway")}</option>
+          <option value="endpoints">{t("tokens.kind.endpoints")}</option>
+        </select>
+      </Field>
+      <Field id="tk-owner" label={t("tokens.field.owner")}>
+        <select id="tk-owner" className={field} value={owner} required onChange={(e) => setOwner(e.target.value)}>
+          {owners.map((o) => <option key={o} value={o}>{o}</option>)}
+        </select>
+      </Field>
+      {kind === "endpoints" && (
+        <Field id="tk-tenant" label={t("tokens.field.tenant")}>
+          <input id="tk-tenant" className={field} list="tk-tenants" value={tenant} required autoComplete="off" onChange={(e) => setTenant(e.target.value)} />
+          <datalist id="tk-tenants">{list.tenants.map((x) => <option key={x} value={x} />)}</datalist>
+        </Field>
+      )}
+    </form>
+  );
+}
+
+function RotateForm({ onSubmit }: { onSubmit: (graceSeconds: number) => void }) {
+  const { t } = useT();
+  const [grace, setGrace] = useState<number>(86400);
+  return (
+    <form id={FORM} onSubmit={(e) => (e.preventDefault(), onSubmit(grace))}>
+      <p className="mb-3 text-[0.82rem] text-muted">{t("tokens.rotate.lead")}</p>
+      <Field id="tk-grace" label={t("tokens.field.grace")}>
+        <select id="tk-grace" className={field} value={grace} onChange={(e) => setGrace(Number(e.target.value))}>
+          {GRACES.map((g) => <option key={g} value={g}>{t(`tokens.grace.${g}`)}</option>)}
+        </select>
+      </Field>
+    </form>
+  );
+}
+
+// The only place the secret is held: this component's props, from the answer of the write to the close.
+function Secret({ secret }: { secret: string }) {
+  const { t } = useT();
+  return (
+    <>
+      <p className="mb-3 text-[0.82rem] font-medium text-ink">{t("tokens.secret.warn")}</p>
+      <div className="flex items-center gap-2 rounded-card border border-line bg-canvas-subtle p-3">
+        <code className="min-w-0 flex-1 font-mono text-[0.78rem] break-all text-ink select-all">{secret}</code>
+        <CopyButton text={secret} label={t("copy.label")} />
+      </div>
+    </>
+  );
+}
+
+function State({ tk }: { tk: TokenView }) {
+  const { t } = useT();
+  const brief = useBrief();
+  const pending = tk.pending.length > 0 ? <p className="mt-0.5 text-[11.5px] text-state-queued">{t("tokens.pending")} <span className="font-mono">{tk.pending.join(", ")}</span></p> : null;
+  if (tk.revokedAt) return <><span className="text-state-failed">{t("tokens.state.revoked")}</span>{pending}</>;
+  if (tk.previousUntil && new Date(tk.previousUntil) > new Date())
+    return <><span className="text-state-queued">{t("tokens.state.rotating", { when: brief(tk.previousUntil) })}</span>{pending}</>;
+  return <><span className="text-state-success">{t("tokens.state.active")}</span>{pending}</>;
+}
+
+/** One token's minutes of traffic, or nothing before the metrics arrive. */
+function Spark({ e, minutes }: { e: TokenMetric | undefined; minutes: number }) {
+  const { t } = useT();
+  const { count } = useCounts();
+  if (!e) return <span className="text-faint">—</span>;
+  const values = sumSeries(e, TOKEN_KEYS);
+  return <Trend size={[120, 20]} values={values} label={t("tokens.requests", { n: count(sumSeries(e, TOKEN_KEYS).reduce<number>((a, v) => a + (v ?? 0), 0)), minutes })} />;
+}
+
+export default function TokensRoute() {
+  const { t } = useT();
+  const { operator } = useSession();
+  const qc = useQueryClient();
+  const on = !!operator;
+  const q = useData<TokensList>(["tokens"], "/api/tokens", { topic: TOPIC_TOKENS, enabled: on });
+  const metrics = useTokensMetrics(on);
+  const w = useTokenWrites();
+  const [view, setView] = useState<View | null>(null);
+  const list = q.data;
+  const waiting = list?.tokens.some((x) => x.pending.length > 0) ?? false;
+
+  // A revoke is done when no replica is still on the old set; they sync every few seconds, the page asks as often.
+  useEffect(() => {
+    if (!waiting) return;
+    const id = setInterval(() => void qc.invalidateQueries({ queryKey: ["tokens"] }), 4000);
+    return () => clearInterval(id);
+  }, [waiting, qc]);
+
+  const open = (v: View) => (Object.values(w).forEach((m) => m.reset()), setView(v));
+  const issued = (r: { token: TokenView; secret: string } | undefined, name: string) => r && setView({ is: "secret", name, secret: r.secret });
+
+  if (!on) return <Page><PageHead title={t("tokens.title")} /><Empty msg={t("error.tokens_need_login")} /></Page>;
+
+  const stale = list?.syncs.filter((s) => s.stale) ?? [];
+  const ents = metrics.data?.entities ?? [];
+  const minutes = metrics.data?.window.minutes ?? 180;
+  const others = ents.filter((e) => e.token === "env" || e.token === "unknown");
+  const failed = w.create.error ?? w.rotate.error ?? w.revoke.error;
+
+  let title = t("tokens.new");
+  let body: React.ReactNode = null;
+  let foot: React.ReactNode = null;
+  const cancel = <button type="button" className={buttonClass()} onClick={() => setView(null)}>{t("tokens.cancel")}</button>;
+  if (view?.is === "create" && list) {
+    body = <CreateForm list={list} onSubmit={(b) => w.create.mutate(b, { onSuccess: (r) => issued(r, b.name) })} />;
+    foot = <>{cancel}<button type="submit" form={FORM} className={buttonClass("primary")} disabled={w.create.isPending}>{t("tokens.create.submit")}</button></>;
+  } else if (view?.is === "rotate") {
+    const tk = view.token;
+    title = t("tokens.rotate.title", { name: tk.name });
+    body = <RotateForm onSubmit={(graceSeconds) => w.rotate.mutate({ id: tk.id, graceSeconds }, { onSuccess: (r) => issued(r, tk.name) })} />;
+    foot = <>{cancel}<button type="submit" form={FORM} className={buttonClass("primary")} disabled={w.rotate.isPending}>{t("tokens.rotate.submit")}</button></>;
+  } else if (view?.is === "revoke") {
+    const tk = view.token;
+    title = t("tokens.revoke.title", { name: tk.name });
+    body = <p className="text-[0.82rem] text-muted">{t("tokens.revoke.lead")}</p>;
+    foot = <>{cancel}<button type="button" className={buttonClass("danger")} disabled={w.revoke.isPending} onClick={() => w.revoke.mutate(tk.id, { onSuccess: () => setView(null) })}>{t("tokens.revoke.submit")}</button></>;
+  } else if (view?.is === "secret") {
+    title = t("tokens.secret.title", { name: view.name });
+    body = <Secret secret={view.secret} />;
+    foot = <button type="button" className={buttonClass("primary")} onClick={() => setView(null)}>{t("tokens.secret.done")}</button>;
+  }
+
+  return (
+    <Page>
+      <PageHead title={t("tokens.title")} actions={<button type="button" className={buttonClass("primary")} onClick={() => open({ is: "create" })}>{t("tokens.new")}</button>} />
+      <p className="mb-4 max-w-3xl text-[13.5px] text-muted">{t("tokens.lead")}</p>
+      {stale.length > 0 && (
+        <div role="status" className="mb-4 rounded-card border border-state-queued/40 bg-state-queued/10 px-3 py-2 text-[0.82rem] text-ink">
+          <p>{t("tokens.stale")}</p>
+          <ul className="mt-1 font-mono text-[12px] text-muted">
+            {stale.map((s) => <li key={`${s.kind}/${s.owner}/${s.instance}`}>{`${s.kind} · ${s.owner} · ${s.instance}`}</li>)}
+          </ul>
+        </div>
+      )}
+      {q.isError ? (
+        <Empty msg={<ErrorText error={q.error} />} />
+      ) : list && list.tokens.length === 0 ? (
+        <Empty msg={t("tokens.empty")} hint={t("tokens.empty.hint")} />
+      ) : (
+        <Table
+          memo="tokens"
+          ghost={!list}
+          head={<>
+            <Th edge="first">{t("tokens.col.name")}</Th>
+            <Th>{t("tokens.col.service")}</Th>
+            <Th cls="max-[960px]:hidden">{t("tokens.col.tenant")}</Th>
+            <Th cls="max-[1180px]:hidden">{t("tokens.col.token")}</Th>
+            <Th cls="max-[960px]:hidden">{t("tokens.col.last_used")}</Th>
+            <Th cls="max-[1180px]:hidden">{t("tokens.col.traffic")}</Th>
+            <Th>{t("tokens.col.state")}</Th>
+            <Th edge="last" />
+          </>}
+        >
+          {(list?.tokens ?? []).map((tk) => (
+            <Row key={tk.id} onOpen={() => {}}>
+              <Td edge="first"><span className="font-medium text-ink">{tk.name}</span></Td>
+              <Td cls="font-mono text-[12px] whitespace-nowrap">{`${tk.kind} · ${tk.owner}`}</Td>
+              <Td cls="font-mono text-[12px] max-[960px]:hidden">{tk.tenant || <span className="text-faint">—</span>}</Td>
+              <Td cls="font-mono text-[12px] whitespace-nowrap max-[1180px]:hidden">{tk.prefix}…</Td>
+              <Td cls="text-[12.5px] max-[960px]:hidden">{tk.lastUsedAt ? <ShortStamp at={tk.lastUsedAt} /> : <span className="text-faint">{t("tokens.never")}</span>}</Td>
+              <Td cls="max-[1180px]:hidden"><Spark e={ents.find((e) => e.token === tk.id)} minutes={minutes} /></Td>
+              <Td cls="text-[12.5px]"><State tk={tk} /></Td>
+              <Td edge="last" cls="text-right whitespace-nowrap">
+                {!tk.revokedAt && (
+                  <span className="inline-flex gap-1.5">
+                    <button type="button" className={buttonClass("secondary", "small")} onClick={() => open({ is: "rotate", token: tk })}>{t("tokens.rotate")}</button>
+                    <button type="button" className={buttonClass("danger", "small")} onClick={() => open({ is: "revoke", token: tk })}>{t("tokens.revoke")}</button>
+                  </span>
+                )}
+              </Td>
+            </Row>
+          ))}
+        </Table>
+      )}
+      {others.length > 0 && (
+        <div className="mt-6">
+          <Card title={t("tokens.other.title")}>
+            <p className="px-3.5 pt-2 text-[12px] text-muted">{t("tokens.other.lead")}</p>
+            <ul className="divide-y divide-line-soft">
+              {others.map((e) => (
+                <li key={`${e.owner}/${e.token}`} className="flex items-center gap-4 px-3.5 py-2.5 text-[12.5px]">
+                  <span className="min-w-0 flex-1 truncate">{t(e.token === "env" ? "tokens.other.env" : "tokens.other.unknown")} <span className="font-mono text-[12px] text-muted">· {e.owner}</span></span>
+                  <Spark e={e} minutes={minutes} />
+                </li>
+              ))}
+            </ul>
+          </Card>
+        </div>
+      )}
+      <Drawer id="token-dialog" plain title={title} open={!!view} onHide={() => setView(null)} foot={foot}>
+        {body}
+        {failed && view?.is !== "secret" && <p role="alert" className="mt-3 text-[0.82rem] text-state-failed"><ErrorText error={failed} /></p>}
+      </Drawer>
+    </Page>
+  );
+}

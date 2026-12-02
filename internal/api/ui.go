@@ -462,6 +462,11 @@ func (u *UI) palette(w http.ResponseWriter, r *http.Request) {
 	for _, s := range sections(u.preview.Configured()) {
 		items = append(items, paletteEntry("Sections", s.Name, s.Group, s.Href, s.Icon))
 	}
+	// The Tokens page is not a sidebar section: it is reached from the account
+	// menu, and only a login has it (an open console has nobody to record).
+	if u.tokens != nil && auth.OperatorOf(ctx) != "" {
+		items = append(items, paletteEntry("Sections", i18n.M("tokens.title"), i18n.M("nav.group.configure"), "/tokens", "key-round"))
+	}
 	// Actions do something here rather than go somewhere. The theme is the
 	// console's own; the rest arrive with the screens that own them.
 	theme := paletteEntry("Actions", i18n.M("palette.theme"), i18n.M("palette.theme.hint"), "#", "sun")

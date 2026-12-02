@@ -24,7 +24,7 @@ const WINDOWS = ["24h", "7d", "30d"] as const;
 type WindowKey = (typeof WINDOWS)[number];
 
 type NextRun = { workflow: string; cron: string; cronText: Msg | null; timezone: string; when: string; logos: string[] };
-/** An event: where it comes from ("workflow", "stream", "endpoint"), the sentence around its subject, and who did it. */
+/** An event: where it comes from ("workflow", "stream", "endpoint", "token"), the sentence around its subject, and who did it. */
 type EventRow = { at: string; source: string; what: Msg; subject: string; actor: string; href: string; state: string };
 
 // Stands for the subject inside the sentence, so the catalog puts it where its language wants it and the log can draw it as code.

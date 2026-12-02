@@ -71,6 +71,8 @@ export const routeMeta: RouteMeta[] = [
   { path: "/data/target", section: "catalog", detail: true, unnamed: true, title: "catalog.title" },
   { path: "/data/endpoints", section: "endpoints", title: "endpoints.title" },
   { path: "/data/endpoints/:api/:name", section: "endpoints", detail: true, title: "endpoints.title", named: true },
+  // Not a sidebar section (the account menu opens it): the entry names the tab.
+  { path: "/tokens", section: "tokens", title: "tokens.title" },
 ];
 
 export function metaFor(pathname: string): RouteMeta | undefined {
