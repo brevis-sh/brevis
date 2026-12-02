@@ -134,8 +134,17 @@ call.
   env keys ∪ engine keys. On failure: keep the last good list **indefinitely**
   (an engine outage never locks callers out; a revoke made during it takes
   effect when the engine is back), log once per state change, export
-  `brevis_tokens_refresh_ok` and the list's age; the console shows a "token
-  list stale" warning for that service. At start, if the
+  `brevis_tokens_refresh_ok` and the list's age; after 2 minutes without a
+  refresh (4 missed tries) the Tokens page shows that service as "token list
+  stale". No expiry on the cached list: revoking needs the engine, so an
+  engine outage hides no revocation; the danger is a service cut off from a
+  live engine, and the warning is the answer to that.
+- Each refresh reports the list version the service holds (`?have=<version>`
+  on the poll). Revoke shows which services have not yet confirmed the new
+  list; a revoke reads "done" only when every known service has.
+- A service that restarts while the engine is down starts with env keys only
+  and refuses console keys until its first refresh (never open). The list is
+  not persisted to disk. At start, if the
   engine is unreachable and there are no env keys, start anyway and refuse
   every request until the first successful refresh (never open).
 - The key ring is swapped atomically (`atomic.Pointer`).
