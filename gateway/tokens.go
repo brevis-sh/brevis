@@ -207,7 +207,8 @@ func (s *tokenSource) exchange(ctx context.Context) error {
 	return nil
 }
 
-// merge is env ∪ engine, a hash once. The environment's entry wins a tie.
+// merge is env ∪ engine, a hash once. A gateway token has no tenant: the engine
+// sends "" and a tenant here is the malformed case. The environment's entry wins a tie.
 func (s *tokenSource) merge(reply tokensReply) (ring, error) {
 	var k ring
 	seen := map[[sha256.Size]byte]bool{}
@@ -222,7 +223,7 @@ func (s *tokenSource) merge(reply tokensReply) (ring, error) {
 	}
 	for i, t := range reply.Tokens {
 		sum, err := hex.DecodeString(t.Hash)
-		if err != nil || len(sum) != sha256.Size || t.ID == "" || len(t.ID) > maxSyncID || !tenantShape.MatchString(t.ID) || !tenantShape.MatchString(t.Tenant) {
+		if err != nil || len(sum) != sha256.Size || t.ID == "" || len(t.ID) > maxSyncID || !tenantShape.MatchString(t.ID) || t.Tenant != "" {
 			return nil, fmt.Errorf("the engine's list, entry %d, is malformed", i+1)
 		}
 		e := entry{id: t.ID}

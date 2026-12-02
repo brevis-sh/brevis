@@ -189,7 +189,7 @@ func capturedLog(t *testing.T) *bytes.Buffer {
 
 func TestConsoleTokensAuthenticateAfterTheFirstSync(t *testing.T) {
 	eng := newFakeEngine(t)
-	eng.set("v1", tok("tok_1", consoleKey, "acme"))
+	eng.set("v1", tok("tok_1", consoleKey, ""))
 	srv, ts := consoleGateway(t, eng.srv.URL, "")
 	if got := call(t, ts, http.MethodPost, "/v1/clicks", consoleKey); got != http.StatusUnauthorized {
 		t.Fatalf("before the first sync: %d", got)
@@ -207,7 +207,7 @@ func TestConsoleTokensAuthenticateAfterTheFirstSync(t *testing.T) {
 
 func TestEnvKeysKeepWorkingNextToConsoleTokens(t *testing.T) {
 	eng := newFakeEngine(t)
-	eng.set("v1", tok("tok_1", consoleKey, "acme"))
+	eng.set("v1", tok("tok_1", consoleKey, ""))
 	srv, ts := consoleGateway(t, eng.srv.URL, envKey)
 	srv.Prime(context.Background())
 	for _, key := range []string{consoleKey, envKey} {
@@ -219,7 +219,7 @@ func TestEnvKeysKeepWorkingNextToConsoleTokens(t *testing.T) {
 
 func TestAnUnreachableEngineKeepsTheLastList(t *testing.T) {
 	eng := newFakeEngine(t)
-	eng.set("v1", tok("tok_1", consoleKey, "acme"))
+	eng.set("v1", tok("tok_1", consoleKey, ""))
 	srv, ts := consoleGateway(t, eng.srv.URL, "")
 	srv.Prime(context.Background())
 	eng.setDown(true)
@@ -264,8 +264,8 @@ func TestStartingWithoutTheEngineAcceptsOnlyEnvKeys(t *testing.T) {
 
 func TestARotatedTokenAcceptsBothSecretsUnderOneID(t *testing.T) {
 	eng := newFakeEngine(t)
-	eng.set("v1", tok("tok_1", "old-secret-0123456789abcdef012345", "acme"),
-		tok("tok_1", "new-secret-0123456789abcdef012345", "acme"))
+	eng.set("v1", tok("tok_1", "old-secret-0123456789abcdef012345", ""),
+		tok("tok_1", "new-secret-0123456789abcdef012345", ""))
 	srv, ts := consoleGateway(t, eng.srv.URL, "")
 	srv.Prime(context.Background())
 	for _, key := range []string{"old-secret-0123456789abcdef012345", "new-secret-0123456789abcdef012345"} {
@@ -280,7 +280,7 @@ func TestARotatedTokenAcceptsBothSecretsUnderOneID(t *testing.T) {
 
 func TestAnEnvKeyThatTheEngineAlsoListsKeepsTheEnvID(t *testing.T) {
 	eng := newFakeEngine(t)
-	eng.set("v1", tok("tok_1", envKey, "acme"))
+	eng.set("v1", tok("tok_1", envKey, ""))
 	srv, ts := consoleGateway(t, eng.srv.URL, envKey)
 	srv.Prime(context.Background())
 	call(t, ts, http.MethodPost, "/v1/clicks", envKey)
@@ -291,7 +291,7 @@ func TestAnEnvKeyThatTheEngineAlsoListsKeepsTheEnvID(t *testing.T) {
 
 func TestUsedTokensAreReportedOnTheNextSync(t *testing.T) {
 	eng := newFakeEngine(t)
-	eng.set("v1", tok("tok_1", consoleKey, "acme"))
+	eng.set("v1", tok("tok_1", consoleKey, ""))
 	srv, ts := consoleGateway(t, eng.srv.URL, envKey)
 	srv.Prime(context.Background())
 	call(t, ts, http.MethodPost, "/v1/clicks", consoleKey)
@@ -318,7 +318,7 @@ func TestMoreThanAThousandUsedTokensAreReportedOverSeveralSyncs(t *testing.T) {
 	keys := map[string]string{}
 	for i := 0; i < 1500; i++ {
 		id, key := fmt.Sprintf("tok_%d", i), fmt.Sprintf("bulk-key-%038d", i)
-		toks, keys[id] = append(toks, tok(id, key, "acme")), key
+		toks, keys[id] = append(toks, tok(id, key, "")), key
 	}
 	eng.set("v1", toks...)
 	srv, ts := consoleGateway(t, eng.srv.URL, "")
@@ -340,16 +340,16 @@ func TestMoreThanAThousandUsedTokensAreReportedOverSeveralSyncs(t *testing.T) {
 
 func TestAMalformedReplyKeepsTheLastList(t *testing.T) {
 	eng := newFakeEngine(t)
-	eng.set("v1", tok("tok_1", consoleKey, "acme"))
+	eng.set("v1", tok("tok_1", consoleKey, ""))
 	srv, ts := consoleGateway(t, eng.srv.URL, "")
 	srv.Prime(context.Background())
 	other := "other-key-0123456789abcdef0123456"
 	for _, bad := range []map[string]string{
-		{"id": "tok_2", "hash": "zz", "tenant": "acme"},
-		{"id": strings.Repeat("i", 65), "hash": hashOf("x"), "tenant": "acme"},
-		{"id": "has space", "hash": hashOf("x"), "tenant": "acme"},
+		{"id": "tok_2", "hash": "zz", "tenant": ""},
+		{"id": strings.Repeat("i", 65), "hash": hashOf("x"), "tenant": ""},
+		{"id": "has space", "hash": hashOf("x"), "tenant": ""},
 	} {
-		eng.set(fmt.Sprintf("v-%.4s", bad["id"]), tok("tok_3", other, "acme"), bad)
+		eng.set(fmt.Sprintf("v-%.4s", bad["id"]), tok("tok_3", other, ""), bad)
 		srv.Prime(context.Background())
 		if got := call(t, ts, http.MethodPost, "/v1/clicks", consoleKey); got != http.StatusAccepted {
 			t.Errorf("the last list was dropped: %d", got)
@@ -357,6 +357,22 @@ func TestAMalformedReplyKeepsTheLastList(t *testing.T) {
 		if got := call(t, ts, http.MethodPost, "/v1/clicks", other); got != http.StatusUnauthorized {
 			t.Errorf("half a bad list was applied: %d", got)
 		}
+	}
+}
+
+func TestAGatewayTokenHasNoTenant(t *testing.T) {
+	eng := newFakeEngine(t)
+	eng.set("v1", tok("tok_1", consoleKey, ""))
+	srv, ts := consoleGateway(t, eng.srv.URL, "")
+	srv.Prime(context.Background())
+	other := "other-key-0123456789abcdef0123456"
+	eng.set("v2", tok("tok_3", other, "acme"))
+	srv.Prime(context.Background())
+	if got := call(t, ts, http.MethodPost, "/v1/clicks", other); got != http.StatusUnauthorized {
+		t.Errorf("a tenant on a gateway token was accepted: %d", got)
+	}
+	if got := call(t, ts, http.MethodPost, "/v1/clicks", consoleKey); got != http.StatusAccepted {
+		t.Errorf("the last list was dropped: %d", got)
 	}
 }
 
@@ -402,7 +418,7 @@ func TestTheLogNeverHoldsTheBearerOrTheUserinfo(t *testing.T) {
 
 func TestAnUnknownKeyCountsOnlyAsUnknown(t *testing.T) {
 	eng := newFakeEngine(t)
-	eng.set("v1", tok("tok_1", consoleKey, "acme"))
+	eng.set("v1", tok("tok_1", consoleKey, ""))
 	srv, ts := consoleGateway(t, eng.srv.URL, envKey)
 	srv.Prime(context.Background())
 	for _, guess := range []string{"guess-one", "guess-two", ""} {
@@ -442,7 +458,7 @@ func TestAnUnknownKeyCountsOnlyAsUnknown(t *testing.T) {
 
 func TestAValidTokenWithTheWrongMethodIsCountedUnderItsID(t *testing.T) {
 	eng := newFakeEngine(t)
-	eng.set("v1", tok("tok_1", consoleKey, "acme"))
+	eng.set("v1", tok("tok_1", consoleKey, ""))
 	srv, ts := consoleGateway(t, eng.srv.URL, "")
 	srv.Prime(context.Background())
 	if got := call(t, ts, http.MethodGet, "/v1/clicks", consoleKey); got != http.StatusMethodNotAllowed {
