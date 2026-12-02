@@ -256,6 +256,9 @@ func (r *APITokenRepo) Sync(ctx context.Context, s TokenSync, current string, us
 		return err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	// shortcut: a change committing between the caller's Active read and this now() can read as
+	// confirmed for up to one interval (~30 s): the replica receives that list on its next sync, which
+	// makes the claim true. Closing it needs version-based confirmation, if the window ever matters.
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO api_token_syncs (kind, owner, instance, version, seen_at, confirmed_at)
 		VALUES ($1, $2, $3, $4, now(), CASE WHEN $5 THEN now() END)

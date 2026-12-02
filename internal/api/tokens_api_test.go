@@ -315,7 +315,10 @@ func TestAnInstanceGoneForTenMinutesIsNeitherStaleNorPending(t *testing.T) {
 func TestAServiceWithMoreLivePodsThanFreshSyncsIsFlagged(t *testing.T) {
 	now := time.Now()
 	f := &tokensFake{
-		pods: map[string]int{"gateway/intake": 2, "endpoints/sales": 1, "gateway/quiet": 1},
+		// keys-only: live pods, no token, no sync, the deployment of every service
+		// that has not adopted console tokens. revoked-only: its one token is revoked.
+		pods:   map[string]int{"gateway/intake": 2, "endpoints/sales": 1, "gateway/quiet": 1, "gateway/keys-only": 3, "gateway/revoked-only": 1},
+		tokens: []postgres.APIToken{{ID: "tok_r", Kind: "gateway", Owner: "revoked-only", CreatedAt: now, RevokedAt: &now}},
 		syncs: []postgres.TokenSync{
 			{Kind: "gateway", Owner: "intake", Instance: "a", SeenAt: now},
 			{Kind: "gateway", Owner: "intake", Instance: "old", SeenAt: now.Add(-11 * time.Minute)},

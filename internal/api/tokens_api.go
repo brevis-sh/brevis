@@ -184,9 +184,21 @@ func (u *UI) tokensList(w http.ResponseWriter, r *http.Request) {
 	// A pod cut off from the engine since before goneAfter has no row left to
 	// be stale: the collector's count of live pods is what still sees it. A
 	// service the collector does not scrape keeps the per-row rule alone.
+	// Only a service that uses console tokens: one with a token not revoked, or
+	// a replica that ever synced. A keys_from-only service never syncs, and
+	// flagging it would flag every deployment that has not adopted tokens.
+	uses := map[string]bool{}
+	for _, t := range toks {
+		if t.RevokedAt == nil {
+			uses[t.Kind+"/"+t.Owner] = true
+		}
+	}
+	for _, s := range syncs {
+		uses[s.Kind+"/"+s.Owner] = true
+	}
 	silent := []silentView{}
 	for _, k := range slices.Sorted(maps.Keys(pods)) {
-		if missing := pods[k] - fresh[k]; missing > 0 {
+		if missing := pods[k] - fresh[k]; missing > 0 && uses[k] {
 			kind, owner, _ := strings.Cut(k, "/")
 			silent = append(silent, silentView{kind, owner, missing})
 		}
