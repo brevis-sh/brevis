@@ -34,7 +34,7 @@ export function Topbar() {
   const waiting = !!meta?.detail && !meta.unnamed && !crumb;
 
   return (
-    <header className="app-topbar flex h-13 shrink-0 items-center gap-3 border-b border-line-soft px-4 min-[860px]:px-6">
+    <header className="app-topbar relative z-20 flex h-13 shrink-0 items-center gap-3 border-b border-line-soft px-4 min-[860px]:px-6">
       <button
         type="button"
         data-drawer-open
