@@ -210,6 +210,11 @@ func serve(cfg *api.Config, out io.Writer) error {
 	}
 	_, _ = fmt.Fprintf(out, "brevis-sql-api %s on %s, %d endpoint(s) on connection %s\n",
 		cfg.Name, cfg.Listen.Addr, len(cfg.Endpoints), cfg.Connection)
+	if from := h.TokensFrom(); from != "" {
+		env, _ := h.Keys() // before the first sync: the environment's only
+		_, _ = fmt.Fprintf(out, "  console tokens from %s, refreshed every 30s, next to %d environment key(s)\n",
+			from, env)
+	}
 	if keys, tenants := h.Keys(); keys > 0 {
 		_, _ = fmt.Fprintf(out, "  %d key(s) for %d tenant(s); each request reads as its key's tenant\n",
 			keys, tenants)
@@ -242,6 +247,7 @@ func serve(cfg *api.Config, out io.Writer) error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+	go h.Run(ctx)
 	failed := make(chan error, 2)
 	go func() { failed <- srv.ListenAndServe() }()
 	if cfg.Metrics.Addr != "" {

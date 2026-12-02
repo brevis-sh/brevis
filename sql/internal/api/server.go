@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"brevis.sh/brevis/sql/internal/api/cache"
@@ -25,7 +26,10 @@ type Server struct {
 	cfg    *Config
 	binder dialect.Binder
 	mux    *http.ServeMux
-	keys   *keyring
+	// keys is swapped whole when the console's tokens change.
+	keys atomic.Pointer[keyring]
+	// tokens is the console's list; nil without `tokens_from`.
+	tokens *tokenSource
 	slots  slots
 	met    *metrics
 	// cache and flight are the answers kept, and the misses collapsed; nil
@@ -46,6 +50,7 @@ func New(cfg *Config) (*Server, error) {
 			cfg.Dialect.Name())
 	}
 	var keys *keyring
+	var src *tokenSource
 	if cfg.Listen.Auth == nil {
 		if cfg.Env != EnvLocal {
 			return nil, fmt.Errorf("BREVIS_ENV=%s requires `listen.auth`: an API with no "+
@@ -54,9 +59,27 @@ func New(cfg *Config) (*Server, error) {
 				"if this is a laptop", cfg.Env, EnvLocal)
 		}
 	} else {
+		a := cfg.Listen.Auth
 		var err error
-		if keys, err = loadKeys(cfg.Listen.Auth.KeysFrom); err != nil {
-			return nil, err
+		if a.KeysFrom != "" {
+			if keys, err = loadKeys(a.KeysFrom); err != nil {
+				return nil, err
+			}
+		} else if a.TokensFrom == "" {
+			return nil, fmt.Errorf("`listen.auth.keys_from` is empty")
+		}
+		if a.TokensFrom != "" {
+			bearer := strings.TrimSpace(os.Getenv(a.TokenFrom))
+			if bearer == "" {
+				return nil, fmt.Errorf("`listen.auth.token_from` names %s and it is empty, so the "+
+					"engine would refuse every sync", a.TokenFrom)
+			}
+			host, _ := os.Hostname()
+			// Until the first sync only the environment's keys (none, if
+			// there are none) are accepted: never open.
+			src = newTokenSource(a.TokensFrom, bearer, tokensKind, cfg.Name, host, keys, tokensEvery, time.Now)
+			src.log = os.Stderr
+			keys = src.Ring()
 		}
 	}
 	ceiling := cfg.Limits.MaxInFlight
@@ -69,7 +92,7 @@ func New(cfg *Config) (*Server, error) {
 	if perTenant == 0 {
 		perTenant = defaultMaxInFlightPerTenant
 	}
-	s := &Server{cfg: cfg, binder: b, mux: http.NewServeMux(), keys: keys, met: newMetrics(),
+	s := &Server{cfg: cfg, binder: b, mux: http.NewServeMux(), tokens: src, met: newMetrics(src != nil),
 		inFlight: make(chan struct{}, ceiling), slots: slots{limit: perTenant}}
 	if cfg.Cache != nil {
 		kv := cfg.CacheKV
@@ -97,10 +120,20 @@ func New(cfg *Config) (*Server, error) {
 	for _, e := range cfg.Endpoints {
 		endpoints.Handle(e.Path, s.endpoint(e))
 	}
-	s.mux.Handle("/", guard(keys, func(w http.ResponseWriter, r *http.Request, tenant string) {
-		endpoints.ServeHTTP(w, r.WithContext(withTenant(r.Context(), tenant)))
+	s.keys.Store(keys)
+	if src != nil {
+		src.onRing = s.keys.Store
+		s.met.source = src
+	}
+	s.mux.Handle("/", guard(s.keys.Load, func(w http.ResponseWriter, r *http.Request, id, tenant string) {
+		if src != nil && id != envTokenID {
+			src.Used(id)
+		}
+		ctx := withTenant(r.Context(), tenant)
+		endpoints.ServeHTTP(w, r.WithContext(context.WithValue(ctx, tokenKey{}, id)))
 	}, func(started time.Time) {
-		s.finish(&record{Endpoint: noEndpoint, Status: http.StatusUnauthorized}, started, 0)
+		// A guess is one series, "unknown", whatever it was.
+		s.finish(&record{Endpoint: noEndpoint, Status: http.StatusUnauthorized, Token: "unknown"}, started, 0)
 	}))
 	return s, nil
 }
@@ -108,13 +141,16 @@ func New(cfg *Config) (*Server, error) {
 // Keys is how many keys and tenants the API accepts; zero and zero means it
 // is open, which only BREVIS_ENV=local allows.
 func (s *Server) Keys() (keys, tenants int) {
-	if s.keys == nil {
+	k := s.keys.Load()
+	if k == nil {
 		return 0, 0
 	}
-	return s.keys.count()
+	return k.count()
 }
 
 type tenantKey struct{}
+
+type tokenKey struct{}
 
 func withTenant(ctx context.Context, tenant string) context.Context {
 	return context.WithValue(ctx, tenantKey{}, tenant)
@@ -126,6 +162,27 @@ func withTenant(ctx context.Context, tenant string) context.Context {
 func tenantOf(ctx context.Context) (string, bool) {
 	t, ok := ctx.Value(tenantKey{}).(string)
 	return t, ok && t != ""
+}
+
+// Run keeps the console's tokens fresh until ctx ends; without `tokens_from`
+// it returns at once.
+func (s *Server) Run(ctx context.Context) {
+	if s.tokens != nil {
+		s.tokens.Run(ctx)
+	}
+}
+
+// TokensFrom says where the console's tokens come from, empty when they do
+// not, for the start-up banner. It never holds the bearer.
+func (s *Server) TokensFrom() string {
+	if s.tokens == nil {
+		return ""
+	}
+	u, err := url.Parse(s.cfg.Listen.Auth.TokensFrom)
+	if err != nil {
+		return ""
+	}
+	return u.Host // never the userinfo
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) { s.mux.ServeHTTP(w, r) }
@@ -174,6 +231,7 @@ func (s *Server) endpoint(e *Endpoint) http.Handler {
 			return
 		}
 		line.Tenant = tenant
+		line.Token, _ = r.Context().Value(tokenKey{}).(string)
 		line.Params = e.sent(r)
 		if e.before != nil {
 			// THE CALLER'S QUERY, AS THE HOOK LEAVES IT, is what is read
