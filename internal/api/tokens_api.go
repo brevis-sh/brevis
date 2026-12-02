@@ -25,11 +25,19 @@ type TokensStore interface {
 	Create(ctx context.Context, name, kind, owner, tenant, actor string) (postgres.APIToken, string, error)
 	Rotate(ctx context.Context, id string, grace time.Duration, actor string) (postgres.APIToken, string, error)
 	Revoke(ctx context.Context, id, actor string) error
+	Sync(ctx context.Context, s postgres.TokenSync, used []string) error
 }
 
 // WithTokens turns on the Tokens page's API.
 func (u *UI) WithTokens(s TokensStore) *UI {
 	u.tokens = s
+	return u
+}
+
+// WithInternalToken sets the bearer that /api/internal/tokens asks for; empty
+// leaves that endpoint off.
+func (u *UI) WithInternalToken(token string) *UI {
+	u.internalToken = token
 	return u
 }
 
@@ -88,6 +96,7 @@ func (u *UI) registerTokensAPI(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/tokens", u.tokensCreate)
 	mux.HandleFunc("POST /api/tokens/{id}/rotate", u.tokensRotate)
 	mux.HandleFunc("POST /api/tokens/{id}/revoke", u.tokensRevoke)
+	mux.HandleFunc("POST /api/internal/tokens", u.tokensSync)
 }
 
 // tokensOperator is who is asking, or the refusal already written. An open

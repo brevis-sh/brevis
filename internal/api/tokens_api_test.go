@@ -24,6 +24,9 @@ type tokensFake struct {
 	created  []string          // "name|kind|owner|tenant|actor"
 	rotated  error
 	grace    time.Duration
+	hashes   []postgres.TokenHash
+	synced   []postgres.TokenSync
+	usedIDs  []string
 }
 
 func (f *tokensFake) List(context.Context) ([]postgres.APIToken, error)   { return f.tokens, nil }
@@ -32,7 +35,12 @@ func (f *tokensFake) Targets(context.Context) ([]string, []string, []string, err
 	return []string{"intake"}, []string{"metrics-api"}, []string{"acme"}, nil
 }
 func (f *tokensFake) Active(_ context.Context, kind, owner string) (string, []postgres.TokenHash, error) {
-	return f.versions[kind+"/"+owner], nil, nil
+	return f.versions[kind+"/"+owner], f.hashes, nil
+}
+func (f *tokensFake) Sync(_ context.Context, s postgres.TokenSync, used []string) error {
+	f.synced = append(f.synced, s)
+	f.usedIDs = append(f.usedIDs, used...)
+	return nil
 }
 func (f *tokensFake) Create(_ context.Context, name, kind, owner, tenant, actor string) (postgres.APIToken, string, error) {
 	f.created = append(f.created, strings.Join([]string{name, kind, owner, tenant, actor}, "|"))

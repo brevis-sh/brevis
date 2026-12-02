@@ -146,6 +146,8 @@ type UI struct {
 	catalog CatalogReader
 	brand   branding.Brand
 	tokens  TokensStore
+	// internalToken is the bearer of /api/internal/tokens; empty keeps it off.
+	internalToken string
 
 	// endpoints is what brevis-sql-api files were published with. Nil turns
 	// the pages off.

@@ -1461,6 +1461,7 @@ func serve(ctx context.Context) error {
 		WithEndpointCalls(calls, cfg.Auth).
 		// The API tokens of gateways and SQL APIs, minted from the console.
 		WithTokens(postgres.NewAPITokenRepo(pool)).
+		WithInternalToken(cfg.InternalToken).
 		// How many workflows are failing, on the Runs section of every page;
 		// read at most every 15 s, since every page draws it.
 		WithFailing(api.CachedFailing(runsRepo, 15*time.Second, time.Now)).
