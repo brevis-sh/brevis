@@ -1209,7 +1209,6 @@
   "tokens.other.title": "अन्य ट्रैफ़िक",
   "tokens.other.unknown": "अज्ञात कुंजियाँ",
   "tokens.pending": "अभी लागू नहीं:",
-  "tokens.requests": {"one": "पिछले 3 घंटे में {count} अनुरोध", "other": "पिछले 3 घंटे में {count} अनुरोध"},
   "tokens.revoke": "निरस्त करें",
   "tokens.revoke.confirm": "पुष्टि के लिए {name} टाइप करें",
   "tokens.revoke.lead": "सेवाएँ अपनी सूची ताज़ा करते ही, लगभग 30 सेकंड के भीतर, इस टोकन को स्वीकार करना बंद कर देती हैं। इसे पलटा नहीं जा सकता।",

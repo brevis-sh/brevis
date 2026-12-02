@@ -1209,7 +1209,6 @@
   "tokens.other.title": "Lalu lintas lain",
   "tokens.other.unknown": "Kunci tidak dikenal",
   "tokens.pending": "Belum berlaku di:",
-  "tokens.requests": {"one": "{count} permintaan dalam 3 jam terakhir", "other": "{count} permintaan dalam 3 jam terakhir"},
   "tokens.revoke": "Cabut",
   "tokens.revoke.confirm": "Ketik {name} untuk mengonfirmasi",
   "tokens.revoke.lead": "Layanan berhenti menerima token ini begitu memperbarui daftarnya, dalam sekitar 30 detik. Tindakan ini tidak bisa dibatalkan.",

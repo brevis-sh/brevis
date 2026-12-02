@@ -1209,7 +1209,6 @@
   "tokens.other.title": "Weiterer Datenverkehr",
   "tokens.other.unknown": "Unbekannte Schlüssel",
   "tokens.pending": "Noch nicht wirksam auf:",
-  "tokens.requests": {"one": "{count} Anfrage in den letzten 3 Stunden", "other": "{count} Anfragen in den letzten 3 Stunden"},
   "tokens.revoke": "Widerrufen",
   "tokens.revoke.confirm": "Geben Sie zur Bestätigung {name} ein",
   "tokens.revoke.lead": "Dienste akzeptieren diesen Token nicht mehr, sobald sie ihre Liste aktualisieren, also innerhalb von etwa 30 Sekunden. Das lässt sich nicht rückgängig machen.",

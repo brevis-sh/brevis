@@ -1209,7 +1209,6 @@
   "tokens.other.title": "Autre trafic",
   "tokens.other.unknown": "Clés inconnues",
   "tokens.pending": "Pas encore en vigueur sur :",
-  "tokens.requests": {"one": "{count} requête au cours des 3 dernières heures", "other": "{count} requêtes au cours des 3 dernières heures"},
   "tokens.revoke": "Révoquer",
   "tokens.revoke.confirm": "Saisissez {name} pour confirmer",
   "tokens.revoke.lead": "Les services cessent d'accepter ce jeton dès qu'ils actualisent leur liste, en 30 secondes environ. Cette action est irréversible.",

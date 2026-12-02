@@ -1209,7 +1209,6 @@
   "tokens.other.title": "기타 트래픽",
   "tokens.other.unknown": "알 수 없는 키",
   "tokens.pending": "아직 적용되지 않음:",
-  "tokens.requests": {"one": "최근 3시간 동안 요청 {count}건", "other": "최근 3시간 동안 요청 {count}건"},
   "tokens.revoke": "폐기",
   "tokens.revoke.confirm": "확인하려면 {name}을(를) 입력하세요",
   "tokens.revoke.lead": "서비스는 목록을 새로 고치는 즉시, 약 30초 안에 이 토큰을 더 이상 허용하지 않습니다. 되돌릴 수 없습니다.",

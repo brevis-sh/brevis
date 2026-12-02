@@ -1065,7 +1065,6 @@
   "tokens.other.title": "Otro tráfico",
   "tokens.other.unknown": "Claves desconocidas",
   "tokens.pending": "Aún no vigente en:",
-  "tokens.requests": {"one": "{count} solicitud en las últimas 3 horas", "other": "{count} solicitudes en las últimas 3 horas"},
   "tokens.revoke": "Revocar",
   "tokens.revoke.confirm": "Escriba {name} para confirmar",
   "tokens.revoke.lead": "Los servicios dejan de aceptar este token en cuanto actualizan su lista, en unos 30 segundos. No se puede deshacer.",

@@ -9,9 +9,9 @@ import { buttonClass } from "../ui/button";
 import { CopyButton } from "../ui/copy";
 import { Modal } from "../ui/modal";
 import { Card, Empty, Page, PageHead, ShortStamp } from "../ui/kit";
-import { Trend } from "../ui/metrics/charts";
-import { sumSeries, TOKEN_KEYS, TOPIC_TOKENS, useTokensMetrics } from "../ui/metrics/hooks";
-import type { TokenMetric } from "../ui/metrics/types";
+import { sumRate, sumSeries, TOKEN_KEYS, TOPIC_TOKENS, useTokensMetrics } from "../ui/metrics/hooks";
+import type { Snapshot, TokenMetric } from "../ui/metrics/types";
+import { RowRate } from "../ui/metrics/volume";
 import { Table, Td, Th } from "../ui/table";
 import { useBrief } from "../ui/format";
 
@@ -180,12 +180,19 @@ function RowMenu({ tk, onPick }: { tk: TokenView; onPick: (v: View) => void }) {
   );
 }
 
-/** One token's minutes of traffic, or nothing before the metrics arrive. */
-function Spark({ e }: { e: TokenMetric | undefined }) {
-  const { n } = useT();
-  if (!e) return <span className="text-faint">—</span>;
-  const values = sumSeries(e, TOKEN_KEYS);
-  return <Trend size={[120, 20]} values={values} label={n("tokens.requests", values.reduce<number>((a, v) => a + (v ?? 0), 0))} />;
+/** One token's traffic in the same shape as a stream's or an endpoint's row: the rate now and the last 30 minutes. */
+function Spark({ snap, e }: { snap: Snapshot<TokenMetric> | undefined; e: TokenMetric | undefined }) {
+  const { t } = useT();
+  return (
+    <RowRate
+      snap={snap}
+      entity={e}
+      unit={t("metrics.unit.requests_short")}
+      rateNow={sumRate(e, TOKEN_KEYS)}
+      values={e ? sumSeries(e, TOKEN_KEYS) : []}
+      label={(rate, peak) => t("metrics.endpoints.trend", { rate, peak })}
+    />
+  );
 }
 
 export default function TokensRoute() {
@@ -295,7 +302,7 @@ export default function TokensRoute() {
               <Td cls="font-mono text-[12px] max-[960px]:hidden">{tk.tenant || <span className="text-faint">—</span>}</Td>
               <Td cls="font-mono text-[12px] whitespace-nowrap max-[1180px]:hidden">{tk.prefix}…</Td>
               <Td cls="text-[12.5px] max-[960px]:hidden">{tk.lastUsedAt ? <ShortStamp at={tk.lastUsedAt} /> : <span className="text-faint">{t("tokens.never")}</span>}</Td>
-              <Td cls="max-[1180px]:hidden"><Spark e={ents.find((e) => e.token === tk.id)} /></Td>
+              <Td cls="max-[1180px]:hidden"><Spark snap={metrics.data} e={ents.find((e) => e.token === tk.id)} /></Td>
               <Td cls="text-[12.5px]"><State tk={tk} syncs={list?.syncs ?? []} /></Td>
               <Td edge="last" cls="text-right whitespace-nowrap">{!tk.revokedAt && <RowMenu tk={tk} onPick={open} />}</Td>
             </tr>
@@ -310,7 +317,7 @@ export default function TokensRoute() {
               {others.map((e) => (
                 <li key={`${e.owner}/${e.token}`} className="flex items-center gap-4 px-3.5 py-2.5 text-[12.5px]">
                   <span className="min-w-0 flex-1 truncate">{t(e.token === "env" ? "tokens.other.env" : "tokens.other.unknown")} <span className="font-mono text-[12px] text-muted">· {e.owner}</span></span>
-                  <Spark e={e} />
+                  <Spark snap={metrics.data} e={e} />
                 </li>
               ))}
             </ul>

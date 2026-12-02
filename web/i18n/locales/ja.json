@@ -1209,7 +1209,6 @@
   "tokens.other.title": "その他のトラフィック",
   "tokens.other.unknown": "不明なキー",
   "tokens.pending": "まだ反映されていない対象:",
-  "tokens.requests": {"one": "過去3時間で{count}件のリクエスト", "other": "過去3時間で{count}件のリクエスト"},
   "tokens.revoke": "失効",
   "tokens.revoke.confirm": "確認のため {name} と入力してください",
   "tokens.revoke.lead": "サービスはリストを更新した時点で（約30秒以内に）このトークンの受け付けを止めます。この操作は取り消せません。",

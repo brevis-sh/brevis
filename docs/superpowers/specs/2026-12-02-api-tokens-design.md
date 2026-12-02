@@ -170,7 +170,7 @@ console.
 ### Console
 
 - Route `/tokens`, only when the console has a login (same rule as "Try it").
-- List: name, target, tenant, prefix, last used, a sparkline over the console's metrics window (3 h); actions
+- List: name, target, tenant, prefix, last used, the rate now and the last 30 minutes, the same row shape as Streams and Endpoints; actions
   Rotate, Revoke (confirm).
 - Create: name, target (from the known gateways and APIs), tenant for an API
   (free text checked against the existing tenant shape, suggesting tenants
