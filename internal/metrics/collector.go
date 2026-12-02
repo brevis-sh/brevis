@@ -269,7 +269,8 @@ const maxRetired = maxTargets
 func capRetired(ts []*targetState) []*targetState {
 	var retired []*targetState
 	for _, t := range ts {
-		if !t.retired.IsZero() {
+		// A tokens companion goes with its parent, never alone.
+		if !t.retired.IsZero() && t.parent == nil {
 			retired = append(retired, t)
 		}
 	}
@@ -280,6 +281,9 @@ func capRetired(ts []*targetState) []*targetState {
 	drop := make(map[*targetState]bool, len(retired)-maxRetired)
 	for _, t := range retired[:len(retired)-maxRetired] {
 		drop[t] = true
+		if t.tokens != nil {
+			drop[t.tokens] = true
+		}
 	}
 	out := ts[:0]
 	for _, t := range ts {
@@ -390,6 +394,7 @@ func (c *Collector) scrape(ctx context.Context, t *targetState) {
 // caller holds c.mu.
 func (c *Collector) ingestAll(t *targetState, samples []Sample, at time.Time) {
 	t.lastErr, t.lastOK = "", at
+	hadBase, prevAt, prevStart := t.prev != nil, t.prevAt, t.prevStart
 	t.ingest(samples, at, c.maxGap)
 	if t.parent != nil {
 		return
@@ -401,6 +406,11 @@ func (c *Collector) ingestAll(t *targetState, samples []Sample, at time.Time) {
 		}
 		t.tokens = newTargetState(Target{Kind: Tokens, Owner: t.Owner, url: t.url})
 		t.tokens.parent = t
+		if hadBase {
+			// The pod was already being watched: its first token series are
+			// new and born at 0, as the parent's own would be, not a baseline.
+			t.tokens.prev, t.tokens.prevAt, t.tokens.prevStart = map[string]seriesVal{}, prevAt, prevStart
+		}
 		c.targets = append(c.targets, t.tokens)
 	}
 	k := t.tokens

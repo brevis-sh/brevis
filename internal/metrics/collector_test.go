@@ -5,6 +5,7 @@ import (
 	"math"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -324,6 +325,8 @@ func TestOneScrapeFeedsItsKindAndTheTokens(t *testing.T) {
 	ingest(append([]Sample{recv("a", 100)}, tokenExposition(1)...))
 	ck.t = t0.Add(5 * time.Second)
 	ingest(append([]Sample{recv("a", 130)}, tokenExposition(2)...))
+	// The first scrape of the pod was the baseline for both kinds, so the
+	// token counts are the second scrape's increase.
 
 	val(t, c, 30, 0) // the gateway's own kind is unchanged
 	s := c.Snapshot(Tokens, 5, nil)
@@ -404,5 +407,48 @@ func TestTokensFollowTheirPodsRetirement(t *testing.T) {
 	c.SetTargets([]Target{{Kind: Gateway, Owner: "edge", url: "http://x/metrics"}})
 	if !c.Configured(Tokens) {
 		t.Fatal("the pod is back and so are its tokens")
+	}
+}
+
+func TestATokensFirstRequestsOnAPodAreCounted(t *testing.T) {
+	c, ck := newTest("edge")
+	tg := c.targets[0]
+	c.ingestAll(tg, []Sample{recv("a", 100)}, ck.t) // baseline, no token series yet
+	ck.t = t0.Add(5 * time.Second)
+	c.ingestAll(tg, append([]Sample{recv("a", 100)}, tokenExposition(1)...), ck.t)
+	a := find2(c.Snapshot(Tokens, 5, nil).Entities, "tok_a")
+	if a == nil {
+		t.Fatal("no tok_a")
+	}
+	v := a.Values["ok"]
+	if got := v[len(v)-1]; got == nil || *got != 10 {
+		t.Fatalf("first requests = %v, want 10", got)
+	}
+}
+
+func TestCappingRetiredPodsKeepsCompanionsWithTheirParents(t *testing.T) {
+	c, ck := newTest()
+	c.targets = nil
+	for i := 0; i < maxRetired+3; i++ {
+		p := newTargetState(Target{Kind: Gateway, Owner: "g", url: "http://x/" + string(rune('a'+i%26)) + string(rune('a'+i/26))})
+		c.targets = append(c.targets, p)
+		c.ingestAll(p, tokenExposition(1), ck.t)
+		p.retired = ck.t.Add(time.Duration(i) * time.Second)
+		p.tokens.retired = p.retired
+	}
+	for _, p := range capRetired(c.targets) {
+		if p.parent != nil && !slices.Contains(c.targets, p.parent) {
+			t.Fatal("orphan companion")
+		}
+	}
+	kept := capRetired(c.targets)
+	prim := 0
+	for _, p := range kept {
+		if p.parent == nil {
+			prim++
+		}
+	}
+	if prim != maxRetired || len(kept) != 2*maxRetired {
+		t.Fatalf("kept %d primaries, %d targets", prim, len(kept))
 	}
 }

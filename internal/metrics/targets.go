@@ -10,7 +10,7 @@ const (
 	Gateway Kind = "gateway"
 	// Endpoints is a brevis-sql-api's /metrics: consumption of endpoints.
 	Endpoints Kind = "endpoints"
-	// Tokens is the console tokens' use, read off the same scrape as a gateway's
+	// Tokens is the console tokens' use (TokenMeasures), read off the same scrape as a gateway's
 	// or an API's own series (see Collector.ingestAll): it has no pods of its
 	// own, so discovery never announces it.
 	Tokens Kind = "tokens"
