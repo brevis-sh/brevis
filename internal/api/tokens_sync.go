@@ -90,10 +90,11 @@ func (u *UI) tokensSync(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	version, hashes, err := u.tokens.Active(ctx, req.Kind, req.Owner)
 	if err == nil {
-		// What the replica held when it asked: the console's "pending" is the
-		// gap between that and the current version.
+		// What the replica held when it asked: holding the current version is
+		// what confirms the changes made before now, and "pending" is what a
+		// replica has not confirmed yet.
 		err = u.tokens.Sync(ctx, postgres.TokenSync{Kind: req.Kind, Owner: req.Owner, Instance: req.Instance,
-			Version: req.Have, SeenAt: time.Now()}, req.Used)
+			Version: req.Have, SeenAt: time.Now()}, version, req.Used)
 	}
 	if err != nil {
 		u.log.Error("syncing API tokens", "kind", req.Kind, "owner", req.Owner, "error", err)

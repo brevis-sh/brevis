@@ -113,10 +113,13 @@ func TestASyncRecordsTheInstanceAndTheUsedTokens(t *testing.T) {
 		t.Fatalf("sync = %d, recorded %d", rec.Code, len(f.synced))
 	}
 	s := f.synced[0]
-	// It records what the replica HELD when it asked, not what it is sent now:
-	// the console's "pending" is the gap between the two.
+	// It records what the replica HELD when it asked, next to the current
+	// version: only holding that one confirms the changes made so far.
 	if s.Kind != "gateway" || s.Owner != "intake" || s.Instance != "pod-1" || s.Version != "v0" || s.SeenAt.IsZero() {
 		t.Errorf("recorded %+v", s)
+	}
+	if len(f.current) != 1 || f.current[0] != "v1" {
+		t.Errorf("current told to the store = %v, want [v1]", f.current)
 	}
 	if len(f.usedIDs) != 1 || f.usedIDs[0] != "tok_1" {
 		t.Errorf("used = %v", f.usedIDs)

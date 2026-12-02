@@ -26,7 +26,9 @@ type tokensFake struct {
 	grace    time.Duration
 	hashes   []postgres.TokenHash
 	synced   []postgres.TokenSync
+	current  []string // the version each sync was told is current
 	usedIDs  []string
+	pods     map[string]int
 }
 
 func (f *tokensFake) List(context.Context) ([]postgres.APIToken, error)   { return f.tokens, nil }
@@ -37,8 +39,12 @@ func (f *tokensFake) Targets(context.Context) ([]string, []string, []string, err
 func (f *tokensFake) Active(_ context.Context, kind, owner string) (string, []postgres.TokenHash, error) {
 	return f.versions[kind+"/"+owner], f.hashes, nil
 }
-func (f *tokensFake) Sync(_ context.Context, s postgres.TokenSync, used []string) error {
+func (f *tokensFake) LivePods(context.Context, time.Duration) (map[string]int, error) {
+	return f.pods, nil
+}
+func (f *tokensFake) Sync(_ context.Context, s postgres.TokenSync, current string, used []string) error {
 	f.synced = append(f.synced, s)
+	f.current = append(f.current, current)
 	f.usedIDs = append(f.usedIDs, used...)
 	return nil
 }
@@ -172,6 +178,8 @@ func TestAnInvalidTokenRequestIsRefusedWithACode(t *testing.T) {
 		"name too long":        `{"name":"` + long + `","kind":"gateway","owner":"intake"}`,
 		"unknown kind":         `{"name":"ci","kind":"sql","owner":"intake"}`,
 		"empty owner":          `{"name":"ci","kind":"gateway","owner":""}`,
+		"owner too long":       `{"name":"ci","kind":"gateway","owner":"` + strings.Repeat("o", 129) + `"}`,
+		"owner too many bytes": `{"name":"ci","kind":"gateway","owner":"` + strings.Repeat("\u00e9", 65) + `"}`,
 		"tenant on a gateway":  `{"name":"ci","kind":"gateway","owner":"intake","tenant":"acme"}`,
 		"endpoints no tenant":  `{"name":"ci","kind":"endpoints","owner":"metrics-api","tenant":""}`,
 		"endpoints bad tenant": `{"name":"ci","kind":"endpoints","owner":"metrics-api","tenant":"-acme"}`,
@@ -192,6 +200,9 @@ func TestAnInvalidTokenRequestIsRefusedWithACode(t *testing.T) {
 	if code, _, _ := tokensCall(t, &tokensFake{}, "ana", "POST", "/api/tokens", `{"name":"ci","kind":"endpoints","owner":"metrics-api","tenant":"acme"}`); code != http.StatusCreated {
 		t.Errorf("a valid endpoints token = %d", code)
 	}
+	if code, _, _ := tokensCall(t, &tokensFake{}, "ana", "POST", "/api/tokens", `{"name":"ci","kind":"gateway","owner":"`+strings.Repeat("o", 128)+`"}`); code != http.StatusCreated {
+		t.Errorf("a 128-byte owner = %d; the services take it", code)
+	}
 }
 
 func TestAServiceSilentForTwoMinutesIsStale(t *testing.T) {
@@ -211,33 +222,78 @@ func TestAServiceSilentForTwoMinutesIsStale(t *testing.T) {
 	}
 }
 
-// A REVOKE ONLY TAKES EFFECT WHERE THE NEW SET HAS ARRIVED: the list names the
-// replicas still holding another version, so the confirmation can say so.
-func TestARevokeListsTheInstancesThatHaveNotSyncedIt(t *testing.T) {
+// A CHANGE IS PENDING ONLY WHERE A LIVE REPLICA HAS NOT CONFIRMED IT: a replica
+// that confirmed the current list after the token's last change holds it, one
+// that confirmed before does not, and a token nobody changed since is pending
+// nowhere, whatever version each replica reports.
+func TestPendingNamesOnlyReplicasThatConfirmedBeforeTheChange(t *testing.T) {
 	now := time.Now()
+	at := func(d time.Duration) *time.Time { v := now.Add(d); return &v }
 	f := &tokensFake{
-		tokens:   []postgres.APIToken{{ID: "tok_1", Name: "ci", Kind: "gateway", Owner: "intake"}},
-		versions: map[string]string{"gateway/intake": "v2"},
+		tokens: []postgres.APIToken{
+			{ID: "tok_revoked", Kind: "gateway", Owner: "intake", CreatedAt: now.Add(-time.Hour), RevokedAt: at(-time.Minute)},
+			{ID: "tok_untouched", Kind: "gateway", Owner: "intake", CreatedAt: now.Add(-time.Hour)},
+			// Its grace ended a moment ago: the version changed, nobody waits on it.
+			{ID: "tok_grace_over", Kind: "gateway", Owner: "intake", CreatedAt: now.Add(-48 * time.Hour), RotatedAt: at(-25 * time.Hour)},
+		},
 		syncs: []postgres.TokenSync{
-			{Kind: "gateway", Owner: "intake", Instance: "a", Version: "v2", SeenAt: now},
-			{Kind: "gateway", Owner: "intake", Instance: "b", Version: "v1", SeenAt: now},
-			{Kind: "gateway", Owner: "other", Instance: "c", Version: "v0", SeenAt: now},
+			{Kind: "gateway", Owner: "intake", Instance: "confirmed", Version: "v2", SeenAt: now, ConfirmedAt: at(-10 * time.Second)},
+			{Kind: "gateway", Owner: "intake", Instance: "behind", Version: "v1", SeenAt: now, ConfirmedAt: at(-30 * time.Minute)},
+			{Kind: "gateway", Owner: "intake", Instance: "never", Version: "", SeenAt: now},
+			// Stale replicas are the banner's: they hold nothing pending.
+			{Kind: "gateway", Owner: "intake", Instance: "stale", Version: "v0", SeenAt: now.Add(-3 * time.Minute), ConfirmedAt: at(-2 * time.Hour)},
+			{Kind: "gateway", Owner: "other", Instance: "elsewhere", Version: "v0", SeenAt: now},
 		},
 	}
-	_, body, _ := tokensCall(t, f, "ana", "GET", "/api/tokens", "")
-	pending := body["tokens"].([]any)[0].(map[string]any)["pending"].([]any)
-	if len(pending) != 1 || pending[0] != "b" {
-		t.Errorf("pending = %v", pending)
+	_, body, raw := tokensCall(t, f, "ana", "GET", "/api/tokens", "")
+	got := map[string]string{}
+	for _, tok := range body["tokens"].([]any) {
+		m := tok.(map[string]any)
+		var names []string
+		for _, p := range m["pending"].([]any) {
+			names = append(names, p.(string))
+		}
+		got[m["id"].(string)] = strings.Join(names, ",")
+	}
+	want := map[string]string{"tok_revoked": "behind,never", "tok_untouched": "never", "tok_grace_over": "never"}
+	for id, w := range want {
+		if got[id] != w {
+			t.Errorf("%s pending = %q, want %q (%s)", id, got[id], w, raw)
+		}
+	}
+}
+
+// An untouched token is pending nowhere once every live replica has confirmed
+// a list since it was made, and the end of a grace shows nothing.
+func TestAnUntouchedTokenAndAnEndedGraceShowNothingPending(t *testing.T) {
+	now := time.Now()
+	rotated, confirmed := now.Add(-25*time.Hour), now.Add(-time.Hour)
+	f := &tokensFake{
+		tokens: []postgres.APIToken{
+			{ID: "tok_1", Kind: "gateway", Owner: "intake", CreatedAt: now.Add(-48 * time.Hour)},
+			{ID: "tok_2", Kind: "gateway", Owner: "intake", CreatedAt: now.Add(-48 * time.Hour), RotatedAt: &rotated},
+		},
+		// "a" reports an older version than the current one: the grace of
+		// tok_2 just ended. Its last confirmation is still after every change.
+		syncs: []postgres.TokenSync{
+			{Kind: "gateway", Owner: "intake", Instance: "a", Version: "v1", SeenAt: now, ConfirmedAt: &confirmed},
+			{Kind: "gateway", Owner: "intake", Instance: "b", Version: "v2", SeenAt: now, ConfirmedAt: &confirmed},
+		},
+	}
+	_, body, raw := tokensCall(t, f, "ana", "GET", "/api/tokens", "")
+	for _, tok := range body["tokens"].([]any) {
+		if p := tok.(map[string]any)["pending"].([]any); len(p) != 0 {
+			t.Errorf("pending = %v: %s", p, raw)
+		}
 	}
 }
 
 // A pod that was replaced leaves its row behind. Past ten minutes it is gone,
-// not silent: it must not hold a revoke "pending" for good.
+// not silent: it is not listed, and past two it holds nothing pending.
 func TestAnInstanceGoneForTenMinutesIsNeitherStaleNorPending(t *testing.T) {
 	now := time.Now()
 	f := &tokensFake{
-		tokens:   []postgres.APIToken{{ID: "tok_1", Name: "ci", Kind: "gateway", Owner: "intake"}},
-		versions: map[string]string{"gateway/intake": "v2"},
+		tokens: []postgres.APIToken{{ID: "tok_1", Name: "ci", Kind: "gateway", Owner: "intake", CreatedAt: now}},
 		syncs: []postgres.TokenSync{
 			{Kind: "gateway", Owner: "intake", Instance: "slow", Version: "v1", SeenAt: now.Add(-5 * time.Minute)},
 			{Kind: "gateway", Owner: "intake", Instance: "gone", Version: "v1", SeenAt: now.Add(-11 * time.Minute)},
@@ -248,7 +304,33 @@ func TestAnInstanceGoneForTenMinutesIsNeitherStaleNorPending(t *testing.T) {
 	if len(syncs) != 1 || syncs[0].(map[string]any)["instance"] != "slow" || syncs[0].(map[string]any)["stale"] != true {
 		t.Errorf("syncs = %v", syncs)
 	}
-	if pending := body["tokens"].([]any)[0].(map[string]any)["pending"].([]any); len(pending) != 1 || pending[0] != "slow" {
-		t.Errorf("pending = %v", pending)
+	if pending := body["tokens"].([]any)[0].(map[string]any)["pending"].([]any); len(pending) != 0 {
+		t.Errorf("pending = %v; a stale replica is the banner's", pending)
+	}
+}
+
+// A POD CUT OFF FROM THE ENGINE DOES NOT VANISH once its row is past ten
+// minutes: the collector still scrapes it, so the service has more live pods
+// than replicas that fetched their tokens, and the page says how many.
+func TestAServiceWithMoreLivePodsThanFreshSyncsIsFlagged(t *testing.T) {
+	now := time.Now()
+	f := &tokensFake{
+		pods: map[string]int{"gateway/intake": 2, "endpoints/sales": 1, "gateway/quiet": 1},
+		syncs: []postgres.TokenSync{
+			{Kind: "gateway", Owner: "intake", Instance: "a", SeenAt: now},
+			{Kind: "gateway", Owner: "intake", Instance: "old", SeenAt: now.Add(-11 * time.Minute)},
+			{Kind: "endpoints", Owner: "sales", Instance: "s", SeenAt: now},
+			{Kind: "gateway", Owner: "quiet", Instance: "q", SeenAt: now.Add(-3 * time.Minute)},
+		},
+	}
+	_, body, raw := tokensCall(t, f, "ana", "GET", "/api/tokens", "")
+	silent, _ := body["silent"].([]any)
+	var got []string
+	for _, s := range silent {
+		m := s.(map[string]any)
+		got = append(got, m["kind"].(string)+"/"+m["owner"].(string)+"="+itoa(int(m["count"].(float64))))
+	}
+	if strings.Join(got, ",") != "gateway/intake=1,gateway/quiet=1" {
+		t.Errorf("silent = %v (%s)", got, raw)
 	}
 }

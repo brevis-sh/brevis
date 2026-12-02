@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -25,7 +27,8 @@ type TokensStore interface {
 	Create(ctx context.Context, name, kind, owner, tenant, actor string) (postgres.APIToken, string, error)
 	Rotate(ctx context.Context, id string, grace time.Duration, actor string) (postgres.APIToken, string, error)
 	Revoke(ctx context.Context, id, actor string) error
-	Sync(ctx context.Context, s postgres.TokenSync, used []string) error
+	Sync(ctx context.Context, s postgres.TokenSync, current string, used []string) error
+	LivePods(ctx context.Context, within time.Duration) (map[string]int, error)
 }
 
 // WithTokens turns on the Tokens page's API.
@@ -42,7 +45,9 @@ func (u *UI) WithInternalToken(token string) *UI {
 }
 
 // staleAfter is how long a replica may be silent before the console says so: a
-// replica asks for its tokens every few seconds.
+// replica asks for its tokens every 30 seconds. It is also what "live" means:
+// only a live replica can hold a change pending, an older one is the stale
+// banner's.
 const staleAfter = 2 * time.Minute
 
 // goneAfter is when a replica that stopped asking is a pod that was replaced,
@@ -69,9 +74,17 @@ type tokenView struct {
 	RevokedAt     *time.Time `json:"revokedAt"`
 	LastUsedAt    *time.Time `json:"lastUsedAt"`
 	PreviousUntil *time.Time `json:"previousUntil"`
-	// Pending is the replicas of this token's service that have not loaded
-	// its current set yet: where a revoke is not in force.
+	// Pending is the live replicas of this token's service that have not
+	// confirmed a list newer than its last change: where it is not in force.
 	Pending []string `json:"pending"`
+}
+
+// silentView is a service with more live pods than replicas that fetched
+// their tokens lately: Count of them never ask, or ask and fail.
+type silentView struct {
+	Kind  string `json:"kind"`
+	Owner string `json:"owner"`
+	Count int    `json:"count"`
 }
 
 type syncView struct {
@@ -146,39 +159,45 @@ func (u *UI) tokensList(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		gateways, endpoints, tenants, err = u.tokens.Targets(ctx)
 	}
+	var pods map[string]int
+	if err == nil {
+		pods, err = u.tokens.LivePods(ctx, staleAfter)
+	}
 	if err != nil {
 		u.log.Error("listing the API tokens", "error", err)
 		fail(w, http.StatusInternalServerError, codeUnavailable)
 		return
 	}
 	now := time.Now()
-	live := syncs[:0:0]
+	sv := make([]syncView, 0, len(syncs))
+	fresh := map[string]int{} // kind/owner -> replicas that synced within staleAfter
 	for _, s := range syncs {
-		if now.Sub(s.SeenAt) <= goneAfter {
-			live = append(live, s)
+		if now.Sub(s.SeenAt) > goneAfter {
+			continue
+		}
+		stale := now.Sub(s.SeenAt) > staleAfter
+		if !stale {
+			fresh[s.Kind+"/"+s.Owner]++
+		}
+		sv = append(sv, syncView{s.Kind, s.Owner, s.Instance, s.Version, s.SeenAt, stale})
+	}
+	// A pod cut off from the engine since before goneAfter has no row left to
+	// be stale: the collector's count of live pods is what still sees it. A
+	// service the collector does not scrape keeps the per-row rule alone.
+	silent := []silentView{}
+	for _, k := range slices.Sorted(maps.Keys(pods)) {
+		if missing := pods[k] - fresh[k]; missing > 0 {
+			kind, owner, _ := strings.Cut(k, "/")
+			silent = append(silent, silentView{kind, owner, missing})
 		}
 	}
-	syncs = live
-	sv := make([]syncView, 0, len(syncs))
-	for _, s := range syncs {
-		sv = append(sv, syncView{s.Kind, s.Owner, s.Instance, s.Version, s.SeenAt, now.Sub(s.SeenAt) > staleAfter})
-	}
-	current := map[string]string{} // kind/owner -> the version a replica should hold
 	tv := make([]tokenView, 0, len(toks))
 	for _, t := range toks {
-		k := t.Kind + "/" + t.Owner
-		v, seen := current[k]
-		if !seen {
-			if v, _, err = u.tokens.Active(ctx, t.Kind, t.Owner); err != nil {
-				u.log.Error("reading the active API tokens", "kind", t.Kind, "owner", t.Owner, "error", err)
-				fail(w, http.StatusInternalServerError, codeUnavailable)
-				return
-			}
-			current[k] = v
-		}
+		changed := lastChange(t)
 		var pending []string
 		for _, s := range syncs {
-			if s.Kind == t.Kind && s.Owner == t.Owner && s.Version != v {
+			if s.Kind == t.Kind && s.Owner == t.Owner && now.Sub(s.SeenAt) <= staleAfter &&
+				(s.ConfirmedAt == nil || s.ConfirmedAt.Before(changed)) {
 				pending = append(pending, s.Instance)
 			}
 		}
@@ -187,9 +206,22 @@ func (u *UI) tokensList(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"tokens":  tv,
 		"syncs":   sv,
+		"silent":  silent,
 		"targets": map[string][]string{"gateway": nonNil(gateways), "endpoints": nonNil(endpoints)},
 		"tenants": nonNil(tenants),
 	})
+}
+
+// lastChange is when a token last changed what its service must hold. A grace
+// that ends changes the version too, but nobody waits on that: it is not one.
+func lastChange(t postgres.APIToken) time.Time {
+	c := t.CreatedAt
+	for _, at := range []*time.Time{t.RotatedAt, t.RevokedAt} {
+		if at != nil && at.After(c) {
+			c = *at
+		}
+	}
+	return c
 }
 
 type createTokenRequest struct {
@@ -203,7 +235,9 @@ type createTokenRequest struct {
 // token has no tenant (its events carry their own); an endpoints token is
 // always one tenant's.
 func (c createTokenRequest) valid() bool {
-	if n := utf8.RuneCountInString(c.Name); strings.TrimSpace(c.Name) == "" || n > 80 || c.Owner == "" {
+	// An owner past maxSyncName bytes is one no service can sync as: the
+	// token would exist and never work.
+	if n := utf8.RuneCountInString(c.Name); strings.TrimSpace(c.Name) == "" || n > 80 || c.Owner == "" || len(c.Owner) > maxSyncName {
 		return false
 	}
 	switch c.Kind {

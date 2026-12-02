@@ -154,11 +154,11 @@ func TestSyncMarksUsedTokensAndRecordsTheVersion(t *testing.T) {
 	idle, _, _ := repo.Create(ctx, "b", "gateway", "intake", "", "costa")
 	elsewhere, _, _ := repo.Create(ctx, "c", "gateway", "other", "", "costa")
 	s := postgres.TokenSync{Kind: "gateway", Owner: "intake", Instance: "10.0.0.1:8080", Version: "v1"}
-	if err := repo.Sync(ctx, s, []string{used.ID, elsewhere.ID}); err != nil {
+	if err := repo.Sync(ctx, s, "", []string{used.ID, elsewhere.ID}); err != nil {
 		t.Fatal(err)
 	}
 	s.Version = "v2"
-	if err := repo.Sync(ctx, s, nil); err != nil {
+	if err := repo.Sync(ctx, s, "", nil); err != nil {
 		t.Fatal(err)
 	}
 	syncs, err := repo.Syncs(ctx)
@@ -172,6 +172,85 @@ func TestSyncMarksUsedTokensAndRecordsTheVersion(t *testing.T) {
 	}
 	if last[used.ID] == nil || last[idle.ID] != nil || last[elsewhere.ID] != nil {
 		t.Errorf("last used = %v; want only the used token of that owner", last)
+	}
+}
+
+// A SECOND ROTATION INSIDE THE GRACE KEEPS THE OLDEST SECRET: the callers
+// still on it are who the grace is for, and the grace never shrinks.
+func TestASecondRotationInsideTheGraceKeepsTheOldestSecret(t *testing.T) {
+	ctx := context.Background()
+	pool := apiTokensDB(t)
+	repo := postgres.NewAPITokenRepo(pool)
+	tok, first, _ := repo.Create(ctx, "ci", "gateway", "intake", "", "costa")
+	once, second, err := repo.Rotate(ctx, tok.ID, 7*24*time.Hour, "costa")
+	if err != nil {
+		t.Fatal(err)
+	}
+	twice, third, err := repo.Rotate(ctx, tok.ID, time.Hour, "costa")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, hashes, _ := repo.Active(ctx, "gateway", "intake")
+	got := map[[32]byte]bool{}
+	for _, h := range hashes {
+		got[h.Hash] = true
+	}
+	if len(hashes) != 2 || !got[sha256.Sum256([]byte(first))] || !got[sha256.Sum256([]byte(third))] || got[sha256.Sum256([]byte(second))] {
+		t.Errorf("after two rotations: %d hashes, first %v, second %v, third %v; want the first and the third",
+			len(hashes), got[sha256.Sum256([]byte(first))], got[sha256.Sum256([]byte(second))], got[sha256.Sum256([]byte(third))])
+	}
+	if twice.PreviousUntil == nil || twice.PreviousUntil.Before(*once.PreviousUntil) {
+		t.Errorf("the grace shrank: %v after %v", twice.PreviousUntil, once.PreviousUntil)
+	}
+	// Once the grace is over, a rotation keeps the secret it replaces again.
+	if _, err := pool.Exec(ctx, `UPDATE api_tokens SET previous_until = now() - interval '1 second'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, fourth, err := repo.Rotate(ctx, tok.ID, time.Hour, "costa"); err != nil {
+		t.Fatal(err)
+	} else {
+		_, hashes, _ = repo.Active(ctx, "gateway", "intake")
+		if len(hashes) != 2 || (hashes[0].Hash != sha256.Sum256([]byte(third)) && hashes[1].Hash != sha256.Sum256([]byte(third))) ||
+			(hashes[0].Hash != sha256.Sum256([]byte(fourth)) && hashes[1].Hash != sha256.Sum256([]byte(fourth))) {
+			t.Errorf("after the grace ended: want the third and the fourth secrets, got %d hashes", len(hashes))
+		}
+	}
+}
+
+// CONFIRMED_AT MOVES ONLY ON THE CURRENT VERSION: a replica that reports an
+// older one keeps the time it last held a current list.
+func TestSyncSetsConfirmedAtOnlyWhenTheReplicaHoldsTheCurrentVersion(t *testing.T) {
+	ctx := context.Background()
+	repo := postgres.NewAPITokenRepo(apiTokensDB(t))
+	s := postgres.TokenSync{Kind: "gateway", Owner: "intake", Instance: "a", Version: "v1"}
+	read := func() *time.Time {
+		t.Helper()
+		syncs, err := repo.Syncs(ctx)
+		if err != nil || len(syncs) != 1 {
+			t.Fatalf("syncs = %+v, %v", syncs, err)
+		}
+		return syncs[0].ConfirmedAt
+	}
+	if err := repo.Sync(ctx, s, "v2", nil); err != nil {
+		t.Fatal(err)
+	}
+	if c := read(); c != nil {
+		t.Fatalf("confirmed at %v while behind; want never", c)
+	}
+	s.Version = "v2"
+	if err := repo.Sync(ctx, s, "v2", nil); err != nil {
+		t.Fatal(err)
+	}
+	first := read()
+	if first == nil {
+		t.Fatal("not confirmed on the current version")
+	}
+	s.Version = "v2"
+	if err := repo.Sync(ctx, s, "v3", nil); err != nil {
+		t.Fatal(err)
+	}
+	if c := read(); c == nil || !c.Equal(*first) {
+		t.Errorf("confirmed at %v after a sync behind; want it kept at %v", c, first)
 	}
 }
 
@@ -254,5 +333,33 @@ func TestTheTargetsAreTheFoundServicesAndTheOwnersAlreadyUsed(t *testing.T) {
 	}
 	if got := strings.Join(tn, ","); got != "acme,zeta" {
 		t.Errorf("tenants = %q", got)
+	}
+}
+
+// LIVE PODS ARE THE ONES THE COLLECTOR SCRAPED LATELY: two pods of a gateway
+// count two, a pod whose last good scrape is old counts nothing, and streams
+// are not services that hold tokens.
+func TestLivePodsCountsTheRecentlyScrapedReplicasOfEachService(t *testing.T) {
+	ctx := context.Background()
+	pool := apiTokensDB(t)
+	clean := func() { _, _ = pool.Exec(ctx, `DELETE FROM metric_sources WHERE owner LIKE 'live-%'`) }
+	clean()
+	t.Cleanup(clean)
+	for _, s := range []struct {
+		kind, owner string
+		ago         string
+	}{{"gateway", "live-gw", "10 seconds"}, {"gateway", "live-gw", "20 seconds"}, {"endpoints", "live-api", "5 minutes"}, {"streams", "live-gw", "1 second"}} {
+		if _, err := pool.Exec(ctx, `
+			INSERT INTO metric_sources (kind, owner, instance, started_at, interval_seconds, last_ok)
+			VALUES ($1, $2, gen_random_uuid()::text, now(), 15, now() - $3::interval)`, s.kind, s.owner, s.ago); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pods, err := postgres.NewAPITokenRepo(pool).LivePods(ctx, 2*time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pods["gateway/live-gw"] != 2 || pods["endpoints/live-api"] != 0 || pods["streams/live-gw"] != 0 {
+		t.Errorf("live pods = %v", pods)
 	}
 }

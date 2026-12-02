@@ -40,10 +40,12 @@ type TokenHash struct {
 	Hash       [32]byte
 }
 
-// TokenSync is what a replica reports when it fetches its tokens.
+// TokenSync is what a replica reports when it fetches its tokens. ConfirmedAt
+// is when it last reported holding the current version; nil is never.
 type TokenSync struct {
 	Kind, Owner, Instance, Version string
 	SeenAt                         time.Time
+	ConfirmedAt                    *time.Time
 }
 
 const tokenColumns = `id, name, kind, owner, tenant, prefix, created_at, rotated_at, revoked_at, last_used_at,
@@ -113,7 +115,10 @@ func (r *APITokenRepo) Create(ctx context.Context, name, kind, owner, tenant, ac
 }
 
 // Rotate gives a token a new secret under the same id. The old one is still
-// accepted for grace; a grace of zero drops it at once.
+// accepted for grace; a grace of zero drops it at once. A second rotation while
+// a grace runs keeps the OLDEST secret, not the one just replaced: the callers
+// that never moved off it are the ones the grace is for, and the grace only
+// grows.
 func (r *APITokenRepo) Rotate(ctx context.Context, id string, grace time.Duration, actor string) (APIToken, string, error) {
 	secret, hash, err := newSecret()
 	if err != nil {
@@ -126,8 +131,12 @@ func (r *APITokenRepo) Rotate(ctx context.Context, id string, grace time.Duratio
 	defer func() { _ = tx.Rollback(ctx) }()
 	tok, err := scanToken(tx.QueryRow(ctx, `
 		UPDATE api_tokens SET
-			previous_hash  = CASE WHEN $3 > 0 THEN hash END,
-			previous_until = CASE WHEN $3 > 0 THEN now() + $3 * interval '1 second' END,
+			previous_hash  = CASE WHEN $3 > 0 THEN
+				CASE WHEN previous_until > now() THEN previous_hash ELSE hash END END,
+			previous_until = CASE WHEN $3 > 0 THEN
+				CASE WHEN previous_until > now()
+					THEN GREATEST(previous_until, now() + $3 * interval '1 second')
+					ELSE now() + $3 * interval '1 second' END END,
 			hash = $2, prefix = $4, rotated_at = now()
 		WHERE id = $1 AND revoked_at IS NULL RETURNING `+tokenColumns,
 		id, hash, grace.Seconds(), secret[:12]))
@@ -239,16 +248,20 @@ func (r *APITokenRepo) Active(ctx context.Context, kind, owner string) (string, 
 }
 
 // Sync records the version a replica holds and marks the tokens it saw used.
-func (r *APITokenRepo) Sync(ctx context.Context, s TokenSync, used []string) error {
+// confirmed_at moves only when that version is current: it is what says a
+// change has reached the replica, so a replica behind keeps its old one.
+func (r *APITokenRepo) Sync(ctx context.Context, s TokenSync, current string, used []string) error {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	if _, err := tx.Exec(ctx, `
-		INSERT INTO api_token_syncs (kind, owner, instance, version, seen_at) VALUES ($1, $2, $3, $4, now())
-		ON CONFLICT (kind, owner, instance) DO UPDATE SET version = EXCLUDED.version, seen_at = now()`,
-		s.Kind, s.Owner, s.Instance, s.Version); err != nil {
+		INSERT INTO api_token_syncs (kind, owner, instance, version, seen_at, confirmed_at)
+		VALUES ($1, $2, $3, $4, now(), CASE WHEN $5 THEN now() END)
+		ON CONFLICT (kind, owner, instance) DO UPDATE SET version = EXCLUDED.version, seen_at = now(),
+			confirmed_at = COALESCE(EXCLUDED.confirmed_at, api_token_syncs.confirmed_at)`,
+		s.Kind, s.Owner, s.Instance, s.Version, s.Version == current); err != nil {
 		return err
 	}
 	if len(used) > 0 {
@@ -263,7 +276,7 @@ func (r *APITokenRepo) Sync(ctx context.Context, s TokenSync, used []string) err
 
 // Syncs is what every replica last reported.
 func (r *APITokenRepo) Syncs(ctx context.Context) ([]TokenSync, error) {
-	rows, err := r.pool.Query(ctx, `SELECT kind, owner, instance, version, seen_at FROM api_token_syncs ORDER BY kind, owner, instance`)
+	rows, err := r.pool.Query(ctx, `SELECT kind, owner, instance, version, seen_at, confirmed_at FROM api_token_syncs ORDER BY kind, owner, instance`)
 	if err != nil {
 		return nil, err
 	}
@@ -271,10 +284,35 @@ func (r *APITokenRepo) Syncs(ctx context.Context) ([]TokenSync, error) {
 	var out []TokenSync
 	for rows.Next() {
 		var s TokenSync
-		if err := rows.Scan(&s.Kind, &s.Owner, &s.Instance, &s.Version, &s.SeenAt); err != nil {
+		if err := rows.Scan(&s.Kind, &s.Owner, &s.Instance, &s.Version, &s.SeenAt, &s.ConfirmedAt); err != nil {
 			return nil, err
 		}
 		out = append(out, s)
+	}
+	return out, rows.Err()
+}
+
+// LivePods is how many replicas of each gateway and API the collector scraped
+// within the last `within`, keyed "kind/owner". The Tokens page compares it with
+// the replicas that synced, so a pod that never fetches its tokens is not
+// simply absent from the list.
+func (r *APITokenRepo) LivePods(ctx context.Context, within time.Duration) (map[string]int, error) {
+	rows, err := r.pool.Query(ctx, `
+		SELECT kind, owner, count(*) FROM metric_sources
+		WHERE kind IN ('gateway', 'endpoints') AND last_ok > now() - $1 * interval '1 second'
+		GROUP BY kind, owner`, within.Seconds())
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]int{}
+	for rows.Next() {
+		var kind, owner string
+		var n int
+		if err := rows.Scan(&kind, &owner, &n); err != nil {
+			return nil, err
+		}
+		out[kind+"/"+owner] = n
 	}
 	return out, rows.Err()
 }

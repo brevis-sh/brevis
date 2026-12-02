@@ -26,19 +26,24 @@ COMMENT ON COLUMN api_tokens.owner IS 'The gateway''s or the API''s name, as the
 COMMENT ON COLUMN api_tokens.tenant IS 'The tenant this token reads as; empty when the owner does not use tenants.';
 COMMENT ON COLUMN api_tokens.prefix IS 'The first characters of the secret, to recognize it by; not enough to use it.';
 COMMENT ON COLUMN api_tokens.hash IS 'sha256 of the secret; the secret is never stored.';
-COMMENT ON COLUMN api_tokens.previous_hash IS 'The hash before the last rotation, still accepted until previous_until.';
+COMMENT ON COLUMN api_tokens.previous_hash IS
+  'The oldest hash still in its grace, accepted until previous_until: a second rotation inside the grace keeps it, so callers that never moved are not cut off.';
 
 CREATE TABLE api_token_syncs (
-    kind     TEXT        NOT NULL,
-    owner    TEXT        NOT NULL,
-    instance TEXT        NOT NULL,
-    version  TEXT        NOT NULL,
-    seen_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    kind         TEXT        NOT NULL,
+    owner        TEXT        NOT NULL,
+    instance     TEXT        NOT NULL,
+    version      TEXT        NOT NULL,
+    seen_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+    confirmed_at TIMESTAMPTZ,
     PRIMARY KEY (kind, owner, instance)
 );
 
 COMMENT ON TABLE api_token_syncs IS
-  'The token list version each running replica last fetched; the console compares it with the current one to say whether a change has reached them.';
+  'The token list version each running replica last reported holding, one row per replica.';
+COMMENT ON COLUMN api_token_syncs.version IS 'The version the replica held when it asked (its have), not the one it was sent.';
+COMMENT ON COLUMN api_token_syncs.confirmed_at IS
+  'When the replica last reported holding the current version. A token changed after it (created, rotated, revoked) is not yet in force there; NULL is never.';
 
 -- +goose Down
 DROP TABLE api_token_syncs;
