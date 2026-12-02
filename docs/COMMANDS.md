@@ -911,3 +911,4 @@ flagged as stale.
 
 The services point at the engine with `listen.auth.tokens_from` and
 `token_from`; see [`ENDPOINTS.md`](ENDPOINTS.md) and [`GATEWAY.md`](GATEWAY.md).
+`tokens_from` should be an https address (or an in-cluster one behind mTLS): the service bearer and the token hashes travel on it. `BREVIS_INTERNAL_TOKEN` is shared by every gateway and SQL API that fetches tokens, so whoever holds it can read every service's token hashes (not the secrets) and report syncs for any service: keep its Secret scoped to those pods.

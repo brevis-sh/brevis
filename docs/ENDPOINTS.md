@@ -178,6 +178,7 @@ listen:
   ([`OBSERVABILITY.md`](OBSERVABILITY.md)). The engine needs
   `BREVIS_INTERNAL_TOKEN` set (32+ characters) to serve the list; without it
   the endpoint is a 404 and the sync fails.
+- `tokens_from` should be an https address (or an in-cluster one behind mTLS): the service bearer and the token hashes travel on it. `BREVIS_INTERNAL_TOKEN` is shared by every gateway and SQL API that fetches tokens, so whoever holds it can read every service's token hashes (not the secrets) and report syncs for any service: keep its Secret scoped to those pods.
 - The list is refreshed every 30 seconds, so a revoked key stops working within
   that. When the engine is unreachable the **last list is kept**, however long
   it takes: revoking needs the engine, so an outage hides no revocation. A

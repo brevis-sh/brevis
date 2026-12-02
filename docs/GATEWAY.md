@@ -233,6 +233,7 @@ key does. `name` is the owner the engine files the gateway's tokens under, and
 must equal the `brevis.sh/metrics-name` annotation
 ([`OBSERVABILITY.md`](OBSERVABILITY.md)). The engine serves the list only with
 `BREVIS_INTERNAL_TOKEN` set (32+ characters).
+`tokens_from` should be an https address (or an in-cluster one behind mTLS): the service bearer and the token hashes travel on it. `BREVIS_INTERNAL_TOKEN` is shared by every gateway and SQL API that fetches tokens, so whoever holds it can read every service's token hashes (not the secrets) and report syncs for any service: keep its Secret scoped to those pods.
 
 The list is refreshed every 30 seconds, so a revoked key stops working within
 that. The **last list is kept** while the engine is unreachable; a gateway that
