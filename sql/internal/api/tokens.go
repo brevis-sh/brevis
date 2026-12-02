@@ -20,9 +20,14 @@ import (
 const (
 	tokensPath     = "/api/internal/tokens"
 	tokensKind     = "endpoints"
-	tokensEvery    = 30 * time.Second
+	TokensEvery    = 30 * time.Second
 	tokensTimeout  = 10 * time.Second
 	maxTokensReply = 4 << 20
+
+	// What the engine accepts in one sync, or answers 400 for.
+	maxSyncUsed = 1000
+	maxSyncName = 128
+	maxSyncID   = 64
 )
 
 // tokenSource keeps the console's tokens: it asks the engine for their hashes
@@ -149,6 +154,11 @@ func (s *tokenSource) exchange(ctx context.Context) error {
 	have := s.have
 	s.mu.Unlock()
 	sort.Strings(used)
+	// THE ENGINE ANSWERS 400 TO MORE THAN IT TAKES, and ids clear only after a
+	// 200: an oversized batch would fail forever. The rest waits its turn.
+	if len(used) > maxSyncUsed {
+		used = used[:maxSyncUsed]
+	}
 
 	body, _ := json.Marshal(map[string]any{"kind": s.kind, "owner": s.owner,
 		"instance": s.instance, "have": have, "used": used})
@@ -213,7 +223,7 @@ func (s *tokenSource) merge(reply tokensReply) (*keyring, error) {
 	}
 	for i, t := range reply.Tokens {
 		sum, err := hex.DecodeString(t.Hash)
-		if err != nil || len(sum) != sha256.Size || t.ID == "" || !tenantShape.MatchString(t.Tenant) {
+		if err != nil || len(sum) != sha256.Size || t.ID == "" || len(t.ID) > maxSyncID || !tenantShape.MatchString(t.ID) || !tenantShape.MatchString(t.Tenant) {
 			return nil, fmt.Errorf("the engine's list, entry %d, is malformed", i+1)
 		}
 		var h [sha256.Size]byte

@@ -1,8 +1,10 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -19,12 +21,13 @@ const internalSecret = "internal-bearer-0123456789abcdef"
 // fakeEngine is the engine's /api/internal/tokens: one list, a version, and a
 // record of what the service asked.
 type fakeEngine struct {
-	mu      sync.Mutex
-	version string
-	tokens  []map[string]string
-	down    bool
-	asked   []syncAsk
-	srv     *httptest.Server
+	mu       sync.Mutex
+	version  string
+	tokens   []map[string]string
+	down     bool
+	redirect bool
+	asked    []syncAsk
+	srv      *httptest.Server
 }
 
 type syncAsk struct {
@@ -48,6 +51,14 @@ func newFakeEngine(t *testing.T) *fakeEngine {
 		_ = json.Unmarshal(body, &ask)
 		ask.Auth = r.Header.Get("Authorization")
 		e.asked = append(e.asked, ask)
+		if len(ask.Used) > 1000 { // the real engine's limit
+			http.Error(w, "too many", http.StatusBadRequest)
+			return
+		}
+		if e.redirect {
+			http.Redirect(w, r, "/elsewhere", http.StatusFound)
+			return
+		}
 		if r.URL.Path != "/api/internal/tokens" || r.Method != http.MethodPost {
 			http.NotFound(w, r)
 			return
@@ -293,5 +304,132 @@ func TestWithoutTokensFromTheExpositionHasNoTokenFamilies(t *testing.T) {
 	withKey(h, "/v1/clicks", "a-key-long-enough-0123456789abcdef")
 	if strings.Contains(metricsText(h), "brevis_token") {
 		t.Error("token families appeared without tokens_from")
+	}
+}
+
+func TestMoreThanAThousandUsedTokensAreReportedOverSeveralSyncs(t *testing.T) {
+	eng := newFakeEngine(t)
+	s := consoleServer(t, eng.srv.URL, "")
+	for i := 0; i < 2500; i++ {
+		s.tokens.Used(fmt.Sprintf("tok_%d", i))
+	}
+	seen := map[string]bool{}
+	for i := 0; i < 3; i++ {
+		syncOnce(t, s)
+		for _, id := range eng.last().Used {
+			seen[id] = true
+		}
+	}
+	if len(seen) != 2500 {
+		t.Errorf("reported %d of 2500 ids over three syncs", len(seen))
+	}
+}
+
+func TestANameLongerThanTheEnginesOwnerLimitIsRefused(t *testing.T) {
+	a := &Auth{Type: "bearer", TokensFrom: "http://e", TokenFrom: "X"}
+	if err := a.check(strings.Repeat("n", 129)); err == nil {
+		t.Error("a 129-character owner would be a 400 on every sync")
+	}
+	if err := a.check(strings.Repeat("n", 128)); err != nil {
+		t.Error(err)
+	}
+}
+
+func TestAMalformedReplyKeepsTheLastList(t *testing.T) {
+	eng := newFakeEngine(t)
+	eng.set("v1", tok("tok_1", "console-key-0123456789abcdef012345", "acme"))
+	s := consoleServer(t, eng.srv.URL, "")
+	syncOnce(t, s)
+	for _, bad := range []map[string]string{
+		{"id": "tok_2", "hash": "zz", "tenant": "acme"},
+		{"id": strings.Repeat("i", 65), "hash": hashOf("x"), "tenant": "acme"},
+		{"id": "has space", "hash": hashOf("x"), "tenant": "acme"},
+	} {
+		eng.set("v2", tok("tok_3", "other-key-0123456789abcdef0123456", "acme"), bad)
+		if err := s.tokens.sync(context.Background()); err == nil {
+			t.Fatalf("%v accepted", bad)
+		}
+		if rec := withKey(s, "/v1/clicks", "console-key-0123456789abcdef012345"); rec.Code != http.StatusOK {
+			t.Errorf("the last list was dropped: %d", rec.Code)
+		}
+		if rec := withKey(s, "/v1/clicks", "other-key-0123456789abcdef0123456"); rec.Code != http.StatusUnauthorized {
+			t.Errorf("half a bad list was applied: %d", rec.Code)
+		}
+	}
+}
+
+func TestARedirectIsNotFollowed(t *testing.T) {
+	eng := newFakeEngine(t)
+	eng.redirect = true
+	s := consoleServer(t, eng.srv.URL, "")
+	if err := s.tokens.sync(context.Background()); err == nil || !strings.Contains(err.Error(), "302") {
+		t.Errorf("err = %v", err)
+	}
+	eng.mu.Lock()
+	n := len(eng.asked)
+	eng.mu.Unlock()
+	if n != 1 {
+		t.Errorf("the engine was asked %d times; the bearer followed a redirect", n)
+	}
+}
+
+func TestTheLogNeverHoldsTheBearerOrTheUserinfo(t *testing.T) {
+	eng := newFakeEngine(t)
+	eng.setDown(true)
+	withInfo := strings.Replace(eng.srv.URL, "http://", "http://svc:hunter2pass@", 1)
+	s := consoleServer(t, withInfo, "")
+	var log bytes.Buffer
+	s.tokens.log = &log
+	_ = s.tokens.sync(context.Background())
+	_ = s.tokens.sync(context.Background())
+	eng.setDown(false)
+	eng.set("v1")
+	syncOnce(t, s)
+	out := log.String()
+	if strings.Count(out, "failing") != 1 || !strings.Contains(out, "again") {
+		t.Errorf("one line per state change expected:\n%s", out)
+	}
+	for _, secret := range []string{internalSecret, "hunter2pass", "svc:"} {
+		if strings.Contains(out, secret) {
+			t.Errorf("the log holds %q", secret)
+		}
+	}
+	// And the unreachable case, where Go's own error carries the URL.
+	s2 := consoleServer(t, "http://svc:hunter2pass@127.0.0.1:1", "")
+	s2.tokens.log = &log
+	log.Reset()
+	_ = s2.tokens.sync(context.Background())
+	if log.Len() == 0 || strings.Contains(log.String(), "hunter2pass") || strings.Contains(log.String(), internalSecret) {
+		t.Errorf("log: %q", log.String())
+	}
+}
+
+func TestAValidTokenWithTheWrongMethodIsCountedUnderItsID(t *testing.T) {
+	eng := newFakeEngine(t)
+	eng.set("v1", tok("tok_1", "console-key-0123456789abcdef012345", "acme"))
+	s := consoleServer(t, eng.srv.URL, "")
+	syncOnce(t, s)
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/v1/clicks", nil)
+	req.Header.Set("Authorization", "Bearer console-key-0123456789abcdef012345")
+	s.ServeHTTP(rec, req)
+	if !strings.Contains(metricsText(s), `brevis_token_requests_total{token="tok_1",outcome="error"} 1`) {
+		t.Errorf("405 not counted:\n%s", metricsText(s))
+	}
+}
+
+func TestPrimeLetsConsoleKeysInBeforeTheFirstRequest(t *testing.T) {
+	eng := newFakeEngine(t)
+	eng.set("v1", tok("tok_1", "console-key-0123456789abcdef012345", "acme"))
+	s := consoleServer(t, eng.srv.URL, "")
+	s.Prime(context.Background())
+	if rec := withKey(s, "/v1/clicks", "console-key-0123456789abcdef012345"); rec.Code != http.StatusOK {
+		t.Errorf("%d", rec.Code)
+	}
+	eng.setDown(true)
+	dead := consoleServer(t, eng.srv.URL, "")
+	dead.Prime(context.Background()) // must return, and stay closed
+	if rec := withKey(dead, "/v1/clicks", "console-key-0123456789abcdef012345"); rec.Code != http.StatusUnauthorized {
+		t.Errorf("%d", rec.Code)
 	}
 }

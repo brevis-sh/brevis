@@ -68,6 +68,9 @@ func (a *Auth) check(name string) error {
 				return fmt.Errorf("`listen.auth.tokens_from` is set and `name` is empty: the " +
 					"engine knows this API's tokens by its name")
 			}
+			if len(name) > maxSyncName {
+				return fmt.Errorf("`name` is longer than %d characters, which the engine refuses as an owner", maxSyncName)
+			}
 			if u, err := url.Parse(a.TokensFrom); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 				return fmt.Errorf("`listen.auth.tokens_from` is not an http(s) URL")
 			}

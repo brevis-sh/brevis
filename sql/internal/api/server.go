@@ -74,10 +74,14 @@ func New(cfg *Config) (*Server, error) {
 				return nil, fmt.Errorf("`listen.auth.token_from` names %s and it is empty, so the "+
 					"engine would refuse every sync", a.TokenFrom)
 			}
-			host, _ := os.Hostname()
+			host, err := os.Hostname()
+			if err != nil || host == "" || len(host) > maxSyncName {
+				// The engine refuses an empty instance, and every sync with it.
+				host = fmt.Sprintf("unknown-host-%d", os.Getpid())
+			}
 			// Until the first sync only the environment's keys (none, if
 			// there are none) are accepted: never open.
-			src = newTokenSource(a.TokensFrom, bearer, tokensKind, cfg.Name, host, keys, tokensEvery, time.Now)
+			src = newTokenSource(a.TokensFrom, bearer, tokensKind, cfg.Name, host, keys, TokensEvery, time.Now)
 			src.log = os.Stderr
 			keys = src.Ring()
 		}
@@ -164,6 +168,18 @@ func tenantOf(ctx context.Context) (string, bool) {
 	return t, ok && t != ""
 }
 
+// Prime tries one sync, bounded, so console keys work from the first request
+// when the engine is up. Whatever the result the API starts: never blocks past
+// the bound, never open.
+func (s *Server) Prime(ctx context.Context) {
+	if s.tokens == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	_ = s.tokens.sync(ctx)
+}
+
 // Run keeps the console's tokens fresh until ctx ends; without `tokens_from`
 // it returns at once.
 func (s *Server) Run(ctx context.Context) {
@@ -218,6 +234,7 @@ func (s *Server) endpoint(e *Endpoint) http.Handler {
 			s.finish(line, started, warehouse)
 		}()
 
+		line.Token, _ = r.Context().Value(tokenKey{}).(string)
 		// READ ONLY, and the method says so: a body is never read, so a POST
 		// is not a different way to ask but a request this does not take.
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
@@ -231,7 +248,6 @@ func (s *Server) endpoint(e *Endpoint) http.Handler {
 			return
 		}
 		line.Tenant = tenant
-		line.Token, _ = r.Context().Value(tokenKey{}).(string)
 		line.Params = e.sent(r)
 		if e.before != nil {
 			// THE CALLER'S QUERY, AS THE HOOK LEAVES IT, is what is read
