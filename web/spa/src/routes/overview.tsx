@@ -19,6 +19,7 @@ import { TabBar } from "../ui/tab-bar";
 import { useLive } from "../live/hooks";
 import { AttentionSection, attentionQuery } from "./overview-attention";
 import { RunsChart, type Bucket } from "./overview-chart";
+import { backdropClose } from "../ui/backdrop";
 
 const WINDOWS = ["24h", "7d", "30d"] as const;
 type WindowKey = (typeof WINDOWS)[number];
@@ -137,7 +138,7 @@ function NextTriggersModal({ o, open, onClose }: { o: Overview; open: boolean; o
     <dialog
       ref={ref}
       onClose={onClose}
-      onClick={(e) => e.target === ref.current && onClose()}
+      {...backdropClose(onClose)}
       aria-labelledby="next-triggers-title"
       className="w-[min(560px,92vw)] rounded-card border border-line bg-surface p-0 text-ink shadow-warm backdrop:bg-ink/40 backdrop:backdrop-blur-[2px]"
     >
