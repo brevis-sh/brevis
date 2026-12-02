@@ -48,6 +48,7 @@ type TokenSync struct {
 	ConfirmedAt                    *time.Time
 }
 
+// #nosec G101 -- column names, not a credential
 const tokenColumns = `id, name, kind, owner, tenant, prefix, created_at, rotated_at, revoked_at, last_used_at,
 	CASE WHEN previous_until > now() THEN previous_until END`
 

@@ -162,13 +162,13 @@ func (s *tokenSource) exchange(ctx context.Context) error {
 
 	body, _ := json.Marshal(map[string]any{"kind": s.kind, "owner": s.owner,
 		"instance": s.instance, "have": have, "used": used})
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.url, bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.url, bytes.NewReader(body)) // #nosec G704 -- tokens_from, the engine address in the operator's config
 	if err != nil {
 		return errors.New("the request could not be built")
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+s.bearer)
-	resp, err := s.client.Do(req)
+	resp, err := s.client.Do(req) // #nosec G704 -- tokens_from, the engine address in the operator's config
 	if err != nil {
 		// A *url.Error carries the URL, userinfo included: say the cause only.
 		var ue *url.Error

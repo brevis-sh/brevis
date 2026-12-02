@@ -75,10 +75,10 @@ const (
 	// storage instead of cardinality and answers history rather than now.
 	// The console-token series, named as the SQL API names them so one
 	// dashboard reads both. They exist only with `listen.auth.tokens_from`.
-	MetricTokenRequests  = "brevis_token_requests_total"
-	MetricTokenSeconds   = "brevis_token_request_seconds"
-	MetricTokensRefresh  = "brevis_tokens_refresh_ok"
-	MetricTokensListAge  = "brevis_tokens_list_age_seconds"
+	MetricTokenRequests  = "brevis_token_requests_total"    // #nosec G101 -- a metric name
+	MetricTokenSeconds   = "brevis_token_request_seconds"   // #nosec G101 -- a metric name
+	MetricTokensRefresh  = "brevis_tokens_refresh_ok"       // #nosec G101 -- a metric name
+	MetricTokensListAge  = "brevis_tokens_list_age_seconds" // #nosec G101 -- a metric name
 	MetricIngestedBytes  = "brevis_gateway_ingested_bytes_total"
 	MetricIngestedEvents = "brevis_gateway_ingested_events_total"
 )

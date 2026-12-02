@@ -107,11 +107,11 @@ func run(args []string, hooks *Hooks, out, errOut io.Writer) int {
 		// WHOLE OR NOT AT ALL: written beside and renamed, so a publish that
 		// reads the file never reads half of one.
 		tmp := *outFile + ".partial"
-		if err := os.WriteFile(tmp, manifest, 0o644); err != nil { // #nosec G306 -- a manifest names variables, never credentials
+		if err := os.WriteFile(tmp, manifest, 0o644); err != nil { // #nosec G306 G703 -- the -out path the operator typed; a manifest names variables, never credentials
 			_, _ = fmt.Fprintln(errOut, err)
 			return 1
 		}
-		if err := os.Rename(tmp, *outFile); err != nil {
+		if err := os.Rename(tmp, *outFile); err != nil { // #nosec G703 -- the -out path the operator typed
 			_, _ = fmt.Fprintln(errOut, err)
 			return 1
 		}
