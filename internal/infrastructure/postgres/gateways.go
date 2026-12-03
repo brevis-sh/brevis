@@ -225,3 +225,51 @@ func (p Publishers) PublishGateway(ctx context.Context, m catalog.Manifest, at t
 func (p Publishers) PublishEndpoints(ctx context.Context, m catalog.Endpoints, at time.Time, actor string) error {
 	return p.endpoints.Publish(ctx, m, at, actor)
 }
+
+// Published is whether a service's manifest is in the console: the token
+// sync asks the service to publish again when it is not.
+func (p Publishers) Published(ctx context.Context, kind, owner string) (bool, error) {
+	query := `SELECT EXISTS (SELECT 1 FROM gateway_manifests WHERE gateway = $1)`
+	if kind == "endpoints" {
+		query = `SELECT EXISTS (SELECT 1 FROM api_manifests WHERE api = $1)`
+	}
+	var ok bool
+	err := p.gateways.pool.QueryRow(ctx, query, owner).Scan(&ok)
+	return ok, err
+}
+
+// SilentService is a published service none of whose replicas synced its
+// tokens lately.
+type SilentService struct{ Kind, Owner string }
+
+// Silent is every published service whose last token sync, from any replica,
+// is older than `after` -- but only while some other service synced in the
+// last five minutes: when nobody syncs, the silence is the engine's or the
+// network's, and nothing is removed. A service that never synced (published
+// by the CLI, no tokens_from) is never silent.
+func (p Publishers) Silent(ctx context.Context, after time.Duration) ([]SilentService, error) {
+	rows, err := p.gateways.pool.Query(ctx, `
+		WITH last AS (SELECT kind, owner, max(seen_at) AS seen FROM api_token_syncs GROUP BY kind, owner)
+		SELECT l.kind, l.owner FROM last l
+		WHERE l.seen < now() - $1 * interval '1 second'
+		  AND ((l.kind = 'gateway' AND EXISTS (SELECT 1 FROM gateway_manifests m WHERE m.gateway = l.owner))
+		    OR (l.kind = 'endpoints' AND EXISTS (SELECT 1 FROM api_manifests m WHERE m.api = l.owner)))
+		  AND EXISTS (SELECT 1 FROM api_token_syncs WHERE seen_at > now() - interval '5 minutes')
+		ORDER BY l.kind, l.owner`, after.Seconds())
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[SilentService])
+}
+
+// Unpublish removes a service from the console, as `brevis gateway
+// unpublish` or `brevis endpoints unpublish` does.
+func (p Publishers) Unpublish(ctx context.Context, kind, owner, actor string) error {
+	var err error
+	if kind == "endpoints" {
+		_, err = p.endpoints.Unpublish(ctx, owner, actor)
+	} else {
+		_, err = p.gateways.Unpublish(ctx, owner, actor)
+	}
+	return err
+}

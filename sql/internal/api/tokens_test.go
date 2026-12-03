@@ -33,6 +33,7 @@ type fakeEngine struct {
 	// answers 404 there, as an engine without the route does.
 	published  [][]byte
 	publishOff bool
+	askPublish bool // the sync answers publish: true
 }
 
 type syncAsk struct {
@@ -78,6 +79,9 @@ func newFakeEngine(t *testing.T) *fakeEngine {
 			return
 		}
 		out := map[string]any{"version": e.version}
+		if e.askPublish {
+			out["publish"] = true
+		}
 		if ask.Have != e.version {
 			out["tokens"] = e.tokens
 		}

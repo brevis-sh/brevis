@@ -62,6 +62,14 @@ publish, and nobody has to remember one. The credential publishes only its
 own gateway's name. An engine too old for the route answers 404; the gateway
 says so once and the Job below still works.
 
+**And it leaves by itself.** When no replica of a gateway has synced for
+`BREVIS_UNPUBLISH_AFTER` (24 hours by default), the engine unpublishes it.
+Never on a replica's own word: a pod that stops cannot know it is the last, so
+a rollout would empty the console. Nothing is removed before the engine has
+been up that long, nor while no service at all is syncing (the engine's or the
+network's silence). A gateway removed this way that syncs again is asked to
+publish, and does, with no restart.
+
 Without `tokens_from` the gateway shares nothing with the engine at runtime,
 and its configuration is **published** as a separate act:
 

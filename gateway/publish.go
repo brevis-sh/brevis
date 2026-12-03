@@ -19,9 +19,9 @@ const publishPath = "/api/internal/publish"
 // works there.
 func (s *tokenSource) publishSelf(ctx context.Context) {
 	s.mu.Lock()
-	manifest := s.manifest
+	manifest, done := s.manifest, s.publishDone
 	s.mu.Unlock()
-	if manifest == nil {
+	if manifest == nil || done {
 		return
 	}
 	status, err := s.post(ctx, publishPath, manifest)
@@ -29,10 +29,10 @@ func (s *tokenSource) publishSelf(ctx context.Context) {
 	defer s.mu.Unlock()
 	switch {
 	case err == nil && status == http.StatusNoContent:
-		s.manifest = nil
+		s.publishDone, s.publishFailed = true, false
 		s.say("published this gateway's manifest to the engine")
 	case err == nil && status == http.StatusNotFound:
-		s.manifest = nil
+		s.publishDone = true
 		s.say("the engine does not take publishes (404): publish the manifest with `brevis gateway publish`")
 	case !s.publishFailed:
 		s.publishFailed = true

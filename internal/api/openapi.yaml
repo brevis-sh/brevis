@@ -922,6 +922,7 @@ paths:
                 properties:
                   version: {type: string}
                   tokens: {type: array, items: {type: object, properties: {id: {type: string}, hash: {type: string}, tenant: {type: string}}}}
+                  publish: {type: boolean, description: "The service is not published: send its manifest to POST /api/internal/publish"}
         "400": {$ref: "#/components/responses/Error"}
         "401": {$ref: "#/components/responses/Error"}
         "404": {$ref: "#/components/responses/Error"}

@@ -58,8 +58,11 @@ type tokenSource struct {
 	failed bool // a failure has been logged and no success since
 	lastOK time.Time
 
-	// manifest is what publishSelf still has to send; nil once sent.
+	// manifest is what publishSelf sends: at start, and again whenever the
+	// engine's sync answers that this service is not published (removed
+	// while it was silent). nil publishes nothing.
 	manifest      []byte
+	publishDone   bool
 	publishFailed bool
 }
 
@@ -104,8 +107,8 @@ func (s *tokenSource) Run(ctx context.Context) {
 	t := time.NewTicker(s.every)
 	defer t.Stop()
 	for {
-		s.publishSelf(ctx)
 		_ = s.sync(ctx)
+		s.publishSelf(ctx)
 		select {
 		case <-ctx.Done():
 			return
@@ -116,6 +119,8 @@ func (s *tokenSource) Run(ctx context.Context) {
 
 type tokensReply struct {
 	Version string `json:"version"`
+	// Publish is the engine asking for this service's manifest again.
+	Publish bool `json:"publish"`
 	Tokens  []struct {
 		ID     string `json:"id"`
 		Hash   string `json:"hash"`
@@ -194,6 +199,9 @@ func (s *tokenSource) exchange(ctx context.Context) error {
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if reply.Publish {
+		s.publishDone = false
+	}
 	// Only the ids sent are cleared: others may have been used meanwhile.
 	for _, id := range used {
 		delete(s.used, id)

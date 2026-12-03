@@ -132,6 +132,13 @@ func (u *UI) tokensSync(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := map[string]any{"version": version}
+	// A service that is not in the console -- never published, or removed
+	// while it was silent -- is asked to publish itself again.
+	if u.publishers != nil {
+		if published, err := u.publishers.Published(ctx, req.Kind, req.Owner); err == nil && !published {
+			out["publish"] = true
+		}
+	}
 	if req.Have != version {
 		toks := make([]syncToken, 0, len(hashes))
 		for _, h := range hashes {

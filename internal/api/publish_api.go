@@ -19,6 +19,7 @@ const maxPublishBody = 4 << 20
 type Publishers interface {
 	PublishGateway(ctx context.Context, m catalog.Manifest, at time.Time, actor string) error
 	PublishEndpoints(ctx context.Context, m catalog.Endpoints, at time.Time, actor string) error
+	Published(ctx context.Context, kind, owner string) (bool, error)
 }
 
 // WithPublishers lets the services publish their own manifests at start.

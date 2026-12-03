@@ -15,6 +15,7 @@ import (
 )
 
 type publishersFake struct {
+	present   bool // what Published answers
 	gateways  []catalog.Manifest
 	endpoints []catalog.Endpoints
 	actors    []string
@@ -28,6 +29,10 @@ func (f *publishersFake) PublishGateway(_ context.Context, m catalog.Manifest, _
 func (f *publishersFake) PublishEndpoints(_ context.Context, m catalog.Endpoints, _ time.Time, actor string) error {
 	f.endpoints, f.actors = append(f.endpoints, m), append(f.actors, actor)
 	return nil
+}
+
+func (f *publishersFake) Published(context.Context, string, string) (bool, error) {
+	return f.present, nil
 }
 
 const (
@@ -94,5 +99,21 @@ func TestACredentialPublishesOnlyItsOwnService(t *testing.T) {
 	if code := publishCall(f, internalToken, api.SyncCredential(internalToken, "gateway", "intake"),
 		strings.Replace(gatewayManifest, `"version":2`, `"version":9`, 1)); code != http.StatusBadRequest {
 		t.Errorf("a manifest the engine cannot read = %d, want 400", code)
+	}
+}
+
+// A service the console does not have -- never published, or removed while
+// it was silent -- is told so on its next sync, and publishes itself again.
+func TestTheSyncAsksAnUnpublishedServiceToPublish(t *testing.T) {
+	for _, present := range []bool{false, true} {
+		f := &tokensFake{}
+		ui := syncUI(f, internalToken).WithPublishers(&publishersFake{present: present})
+		rec := syncCall(t, ui, api.SyncCredential(internalToken, "gateway", "intake"), "", syncBody)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%d", rec.Code)
+		}
+		if asked := strings.Contains(rec.Body.String(), `"publish":true`); asked == present {
+			t.Errorf("published=%v: the sync answered %s", present, rec.Body)
+		}
 	}
 }

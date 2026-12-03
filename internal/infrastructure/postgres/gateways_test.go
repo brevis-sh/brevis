@@ -333,3 +333,55 @@ func TestStreamsCarryTheGatewaysPublicURL(t *testing.T) {
 		t.Errorf("gateway_manifests rows after unpublish = %d, %v", n, err)
 	}
 }
+
+// SILENCE IS THE ONLY SIGNAL, and it is guarded: a published service whose
+// replicas all stopped syncing is silent; one that syncs, one that never
+// synced (the CLI's) and everybody while nobody syncs at all are not.
+func TestSilentFindsOnlyServicesThatStoppedSyncing(t *testing.T) {
+	pool := gatewaysDB(t)
+	ctx := context.Background()
+	if _, err := pool.Exec(ctx, `TRUNCATE api_token_syncs, api_endpoints, api_manifests`); err != nil {
+		t.Fatal(err)
+	}
+	p := postgres.NewPublishers(pool)
+	for _, gw := range []string{"gone", "alive", "cli-only"} {
+		m := manifest(catalog.ManifestStream{Path: "/v1/" + gw})
+		m.Gateway = gw
+		if err := p.PublishGateway(ctx, m, time.Now(), "test"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sync := func(owner, instance string, ago time.Duration) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, `INSERT INTO api_token_syncs (kind, owner, instance, version, seen_at)
+			VALUES ('gateway', $1, $2, 'v', now() - $3 * interval '1 second')`, owner, instance, ago.Seconds()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sync("gone", "pod-a", 48*time.Hour)
+	sync("gone", "pod-b", 30*time.Hour)
+	sync("alive", "pod-a", 72*time.Hour) // an old replica...
+	sync("alive", "pod-b", time.Minute)  // ...and a live one
+
+	got, err := p.Silent(ctx, 24*time.Hour)
+	if err != nil || len(got) != 1 || got[0] != (postgres.SilentService{Kind: "gateway", Owner: "gone"}) {
+		t.Fatalf("silent = %v, %v", got, err)
+	}
+	if ok, _ := p.Published(ctx, "gateway", "gone"); !ok {
+		t.Error("a published gateway reads as unpublished")
+	}
+	if err := p.Unpublish(ctx, "gateway", "gone", "engine:silent"); err != nil {
+		t.Fatal(err)
+	}
+	if ok, _ := p.Published(ctx, "gateway", "gone"); ok {
+		t.Error("an unpublished gateway still reads as published")
+	}
+
+	// Nobody synced in five minutes: the engine's silence, not theirs.
+	if _, err := pool.Exec(ctx, `UPDATE api_token_syncs SET seen_at = now() - interval '2 days'`); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := p.Silent(ctx, 24*time.Hour); err != nil || len(got) != 0 {
+		t.Errorf("with nobody syncing, silent = %v, %v", got, err)
+	}
+}

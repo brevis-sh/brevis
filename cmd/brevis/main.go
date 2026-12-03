@@ -1528,6 +1528,12 @@ func serve(ctx context.Context) error {
 		}
 	}
 
+	// Services that stopped syncing leave the console by themselves; only
+	// where they sync at all, which BREVIS_INTERNAL_TOKEN turns on.
+	if cfg.InternalToken != "" {
+		go api.SweepSilent(ctx, postgres.NewPublishers(pool), cfg.UnpublishAfter, log)
+	}
+
 	failures := make(chan error, 1)
 	go func() {
 		log.Info("api listening", "addr", cfg.HTTPAddr)
