@@ -121,8 +121,15 @@ func New(cfg *Config) (*Server, error) {
 		_, _ = w.Write([]byte("ok\n"))
 	})
 	endpoints := http.NewServeMux()
+	owned := false
 	for _, e := range cfg.Endpoints {
 		endpoints.Handle(e.Path, s.endpoint(e))
+		owned = owned || e.Path == "/openapi.json"
+	}
+	// Behind the guard, like the endpoints it lists; a file that declares the
+	// path itself keeps it.
+	if !owned {
+		endpoints.HandleFunc("GET /openapi.json", serveOpenAPI(cfg))
 	}
 	s.keys.Store(keys)
 	if src != nil {

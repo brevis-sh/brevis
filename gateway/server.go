@@ -293,6 +293,10 @@ func New(cfg *Config, hooks *Hooks, opts ...Option) (*Server, error) {
 	// /health is outside the guard: a readiness probe has no credential, and
 	// one that needed a token would report the gateway down whenever the token
 	// was wrong -- which is a different outage from the one it exists to see.
+	// Behind the guard like every other path: an open document would list the
+	// paths the guard exists to keep unknown.
+	s.mux.HandleFunc("GET /openapi.json", serveOpenAPI(cfg))
+
 	s.mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = io.WriteString(w, "ok\n")

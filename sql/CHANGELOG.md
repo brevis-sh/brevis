@@ -19,6 +19,12 @@ and the versions follow [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.10.0] — 2026-12-03
+
+### Added: `GET /openapi.json`
+
+- The SQL API serves its endpoints as an OpenAPI 3.1 document, built from the file it runs: one `GET` per endpoint, each parameter typed with the bounds the API enforces (`max_len`, `min`/`max`, enum values, the periods, plus `start_date`/`end_date` beside a `period`), and the `{data, truncated, meta}` answer. No SQL text. It needs a key like the endpoints, and a file that declares `/openapi.json` itself keeps the path.
+
 ## [0.9.0] — 2026-12-02
 
 ### Added: tokens managed in the console

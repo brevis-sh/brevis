@@ -204,6 +204,9 @@ environment key.
   tenant `local`.
 - Every path but `/health` answers `401` without a valid key, unknown ones
   included, so status codes do not map the API.
+- `GET /openapi.json` (with a key) is the file's endpoints as an OpenAPI 3.1
+  document, generated from the running config: point a client generator or
+  a docs viewer at it.
 - A browser never holds a key. A customer's frontend calls the customer's
   backend, which calls this.
 

@@ -250,6 +250,10 @@ which is a different outage from the one it exists to see. Everything else
 answers `401`, including paths that are not streams — otherwise an
 unauthenticated caller learns which paths exist by reading the status codes.
 
+`GET /openapi.json` is the gateway's streams as an OpenAPI 3.1 document,
+generated from the running config, and it is behind the same guard for the same
+reason: send the key to read it.
+
 ## When the sink refuses
 
 It is retried — four attempts over roughly seven seconds by default, doubling
