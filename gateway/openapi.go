@@ -54,7 +54,7 @@ func openAPI(cfg *Config) map[string]any {
 	if title == "" {
 		title = "gateway"
 	}
-	return map[string]any{
+	doc := map[string]any{
 		"openapi": "3.1.0",
 		// The file carries no version of its own; a client regenerates from the live document.
 		"info":  map[string]any{"title": title, "version": "1"},
@@ -63,6 +63,10 @@ func openAPI(cfg *Config) map[string]any {
 			"bearer": map[string]any{"type": "http", "scheme": "bearer"}}},
 		"security": []map[string]any{{"bearer": []string{}}},
 	}
+	if cfg.PublicURL != "" {
+		doc["servers"] = []map[string]any{{"url": cfg.PublicURL}}
+	}
+	return doc
 }
 
 func serveOpenAPI(cfg *Config) http.HandlerFunc {

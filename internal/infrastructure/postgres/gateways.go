@@ -61,6 +61,12 @@ func (r *GatewayRepo) Publish(ctx context.Context, m catalog.Manifest, at time.T
 	if _, err := tx.Exec(ctx, `DELETE FROM gateway_streams WHERE gateway = $1`, m.Gateway); err != nil {
 		return err
 	}
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO gateway_manifests (gateway, public_url, published_at) VALUES ($1, $2, $3)
+		ON CONFLICT (gateway) DO UPDATE SET public_url = EXCLUDED.public_url, published_at = EXCLUDED.published_at`,
+		m.Gateway, m.PublicURL, at); err != nil {
+		return err
+	}
 	for _, st := range m.Streams {
 		changed, err := publishStream(ctx, tx, m.Gateway, st, at)
 		if err != nil {
@@ -153,10 +159,50 @@ func (r *GatewayRepo) Unpublish(ctx context.Context, gateway, actor string) (int
 	if err != nil {
 		return 0, err
 	}
+	if _, err := tx.Exec(ctx, `DELETE FROM gateway_manifests WHERE gateway = $1`, gateway); err != nil {
+		return 0, err
+	}
 	if n := streams.RowsAffected(); n > 0 {
 		if err := recordEvent(ctx, tx, events.GatewayUnpublished, gateway, actor, map[string]any{"streams": n}); err != nil {
 			return 0, err
 		}
 	}
 	return tag.RowsAffected(), tx.Commit(ctx)
+}
+
+// PublishedStream is one stream as the OpenAPI document needs it: its
+// gateway's address beside its configuration.
+type PublishedStream struct {
+	Gateway, PublicURL, Name, Path string
+	Fields                         []catalog.ManifestField
+}
+
+// Streams is every published stream, by gateway and path. A stream published
+// before its configuration was kept has no fields.
+func (r *GatewayRepo) Streams(ctx context.Context) ([]PublishedStream, error) {
+	rows, err := r.pool.Query(ctx, `
+		SELECT s.gateway, COALESCE(m.public_url, ''), s.name, s.stream_path, c.body
+		FROM gateway_streams s
+		LEFT JOIN gateway_manifests m ON m.gateway = s.gateway
+		LEFT JOIN writer_configs c ON c.hash = s.config_hash
+		ORDER BY s.gateway, s.stream_path`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []PublishedStream
+	for rows.Next() {
+		var s PublishedStream
+		var body []byte
+		if err := rows.Scan(&s.Gateway, &s.PublicURL, &s.Name, &s.Path, &body); err != nil {
+			return nil, err
+		}
+		if body != nil {
+			if err := json.Unmarshal(body, &s.Fields); err != nil {
+				return nil, err
+			}
+		}
+		out = append(out, s)
+	}
+	return out, rows.Err()
 }

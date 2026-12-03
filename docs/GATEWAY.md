@@ -252,7 +252,10 @@ unauthenticated caller learns which paths exist by reading the status codes.
 
 `GET /openapi.json` is the gateway's streams as an OpenAPI 3.1 document,
 generated from the running config, and it is behind the same guard for the same
-reason: send the key to read it.
+reason: send the key to read it. Set `public_url` (where callers reach the
+gateway) to fill its `servers`; `gateway describe` publishes it, and the
+engine's `GET /api/openapi.json` merges every published gateway, SQL API and
+the engine's own routes into one document.
 
 ## When the sink refuses
 

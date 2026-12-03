@@ -35,7 +35,10 @@ func TestOpenAPIListsTheStreamsBehindTheGuard(t *testing.T) {
 	}
 	var doc struct {
 		OpenAPI string `json:"openapi"`
-		Paths   map[string]struct {
+		Servers []struct {
+			URL string `json:"url"`
+		} `json:"servers"`
+		Paths map[string]struct {
 			Post struct {
 				OperationID string `json:"operationId"`
 				RequestBody struct {
@@ -53,6 +56,9 @@ func TestOpenAPIListsTheStreamsBehindTheGuard(t *testing.T) {
 	}
 	op := doc.Paths["/v1/clicks"].Post
 	req := op.RequestBody.Content["application/json"].Schema.Required
+	if len(doc.Servers) != 1 || doc.Servers[0].URL != "https://ingest.example.com" {
+		t.Errorf("servers: %+v, want the public_url", doc.Servers)
+	}
 	if doc.OpenAPI != "3.1.0" || op.OperationID != "clicks" || len(req) != 2 || req[0] != "event_id" || req[1] != "occurred_at" {
 		t.Errorf("got %+v", doc)
 	}

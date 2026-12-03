@@ -48,3 +48,13 @@ func TestParamSchemaKeepsTheDeclaredBounds(t *testing.T) {
 		t.Errorf("period: %s, want %s", got, want)
 	}
 }
+
+// The engine's single document reads the API's address from the manifest,
+// and the API's own document puts it in `servers`.
+func TestThePublicURLIsTheServer(t *testing.T) {
+	cfg := &Config{Name: "metrics-api", PublicURL: "https://api.example.com"}
+	got, _ := json.Marshal(openAPI(cfg)["servers"])
+	if want := `[{"url":"https://api.example.com"}]`; string(got) != want {
+		t.Errorf("servers: %s, want %s", got, want)
+	}
+}

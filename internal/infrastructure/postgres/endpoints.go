@@ -36,8 +36,8 @@ type PublishedEndpoint struct {
 // APIManifest is an API's own settings, kept beside its endpoints by the
 // same publish (screen-endpoints). Cache is nil for an API with none.
 type APIManifest struct {
-	Connection, Dialect string
-	Cache               *catalog.EndpointsCache
+	Connection, Dialect, PublicURL string
+	Cache                          *catalog.EndpointsCache
 }
 
 // Publish replaces one API's endpoints with the manifest's, in one
@@ -97,11 +97,11 @@ func (r *EndpointRepo) Publish(ctx context.Context, m catalog.Endpoints, at time
 		}
 	}
 	if _, err := tx.Exec(ctx, `
-		INSERT INTO api_manifests (api, connection, dialect, cache, published_at)
-		VALUES ($1, $2, $3, $4, $5)
+		INSERT INTO api_manifests (api, connection, dialect, cache, published_at, public_url)
+		VALUES ($1, $2, $3, $4, $5, $6)
 		ON CONFLICT (api) DO UPDATE SET connection = EXCLUDED.connection, dialect = EXCLUDED.dialect,
-			cache = EXCLUDED.cache, published_at = EXCLUDED.published_at`,
-		m.Name, m.Connection, m.Dialect, cache, at); err != nil {
+			cache = EXCLUDED.cache, published_at = EXCLUDED.published_at, public_url = EXCLUDED.public_url`,
+		m.Name, m.Connection, m.Dialect, cache, at, m.PublicURL); err != nil {
 		return err
 	}
 	// What is left in before is what this publish removed.
@@ -179,7 +179,7 @@ func (r *EndpointRepo) Unpublish(ctx context.Context, api, actor string) (int64,
 // endpointRows is every endpoint with its API's manifest beside it; an API
 // with no manifest row -- published before it was kept -- reads zeroed.
 const endpointRows = `SELECT e.api, e.name, e.path, e.tenant, e.config, e.reads, e.published_at,
-		COALESCE(m.connection, ''), COALESCE(m.dialect, ''), m.cache
+		COALESCE(m.connection, ''), COALESCE(m.dialect, ''), m.cache, COALESCE(m.public_url, '')
 	FROM api_endpoints e LEFT JOIN api_manifests m ON m.api = e.api`
 
 // List is every published endpoint, by API and path.
@@ -213,7 +213,7 @@ func (r *EndpointRepo) query(ctx context.Context, sql string, args ...any) ([]Pu
 		var e PublishedEndpoint
 		var config, cache []byte
 		if err := rows.Scan(&e.API, &e.Name, &e.Path, &e.Tenant, &config, &e.Reads, &e.PublishedAt,
-			&e.Manifest.Connection, &e.Manifest.Dialect, &cache); err != nil {
+			&e.Manifest.Connection, &e.Manifest.Dialect, &cache, &e.Manifest.PublicURL); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal(config, &e.Endpoint); err != nil {

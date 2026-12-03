@@ -206,7 +206,9 @@ environment key.
   included, so status codes do not map the API.
 - `GET /openapi.json` (with a key) is the file's endpoints as an OpenAPI 3.1
   document, generated from the running config: point a client generator or
-  a docs viewer at it.
+  a docs viewer at it. `public_url` fills its `servers`, and `describe`
+  publishes it for the engine's `GET /api/openapi.json`, which merges every
+  published API, gateway and the engine's own routes into one document.
 - A browser never holds a key. A customer's frontend calls the customer's
   backend, which calls this.
 

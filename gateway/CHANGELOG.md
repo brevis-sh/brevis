@@ -21,6 +21,7 @@ the versions follow [SemVer](https://semver.org/).
 ### Added: `GET /openapi.json`
 
 - The gateway serves its streams as an OpenAPI 3.1 document, built from the config it runs: one `POST` per stream, with the body that stream's `format` reads, and the identity fields (`source_key`, `record_ts`) as required properties when the stream has no hook. It sits behind the same bearer guard as the streams, so it lists nothing to a caller without a key.
+- `public_url` (optional): where callers reach this gateway. It is the document's `servers`, and `gateway describe` publishes it so the engine's single document (`GET /api/openapi.json`, engine 0.48.0) points each stream at it. Refused unless it is an absolute http(s) URL with no credentials, query or fragment.
 
 ## [0.34.0] — 2026-12-02
 

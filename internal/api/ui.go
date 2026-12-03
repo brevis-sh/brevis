@@ -155,6 +155,9 @@ type UI struct {
 	// endpoints is what brevis-sql-api files were published with. Nil turns
 	// the pages off.
 	endpoints EndpointsReader
+	// published is every published gateway stream, for /api/openapi.json. Nil
+	// leaves them out of the document.
+	published StreamsLister
 	failing   FailingReader
 
 	// attention is the Catalog badge's count, kept for attentionTTL: the
@@ -331,6 +334,9 @@ func (u *UI) Registrar(mux *http.ServeMux) {
 	mux.HandleFunc("GET /runs/{id}/log.txt", u.runLog)
 	mux.HandleFunc("POST /preferences/lang", u.chooseLang)
 	mux.HandleFunc("POST /workflows/{slug}/trigger", u.trigger)
+
+	// Everything Brevis serves, as one OpenAPI document; see openapi.go.
+	mux.HandleFunc("GET /api/openapi.json", u.apiOpenAPI)
 
 	// The JSON the graph fetches.
 	mux.HandleFunc("GET /api/workflows/{slug}/graph", u.workflowGraph)

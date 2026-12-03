@@ -14,7 +14,7 @@ func gatewaysDB(t *testing.T) *postgres.Pool {
 	t.Helper()
 	pool := loadDB(t)
 	if _, err := pool.Exec(context.Background(),
-		`TRUNCATE gateway_destinations, gateway_streams, gateway_config_history, writer_configs CASCADE`); err != nil {
+		`TRUNCATE gateway_destinations, gateway_streams, gateway_manifests, gateway_config_history, writer_configs CASCADE`); err != nil {
 		t.Fatal(err)
 	}
 	return pool
@@ -303,5 +303,33 @@ func TestStreamConfigsAreEveryStreamsCurrentConfiguration(t *testing.T) {
 	}
 	if v1, ok := got[postgres.StreamKey{Gateway: "legacy_edge", Path: "/v1/clicks"}]; ok && v1 != nil {
 		t.Errorf("a version-1 stream has a configuration: %+v", v1)
+	}
+}
+
+// The OpenAPI document reads each stream with its gateway's address; an
+// unpublished gateway takes its address with it.
+func TestStreamsCarryTheGatewaysPublicURL(t *testing.T) {
+	pool := gatewaysDB(t)
+	ctx := context.Background()
+	repo := postgres.NewGatewayRepo(pool)
+	m := manifest(catalog.ManifestStream{Name: "clicks", Path: "/v1/clicks",
+		Fields: []catalog.ManifestField{{Path: "format", Value: "json"}}})
+	m.PublicURL = "https://ingest.example.com"
+	if err := repo.Publish(ctx, m, time.Now(), "test"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := repo.Streams(ctx)
+	if err != nil || len(got) != 1 {
+		t.Fatalf("%v, %v", got, err)
+	}
+	if s := got[0]; s.PublicURL != "https://ingest.example.com" || s.Name != "clicks" || len(s.Fields) != 1 {
+		t.Errorf("stream = %+v", s)
+	}
+	if _, err := repo.Unpublish(ctx, "edge", "test"); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM gateway_manifests`).Scan(&n); err != nil || n != 0 {
+		t.Errorf("gateway_manifests rows after unpublish = %d, %v", n, err)
 	}
 }

@@ -1487,6 +1487,7 @@ func serve(ctx context.Context) error {
 		// What each brevis-sql-api was published with, from this database:
 		// the engine reads no API and no API reaches it.
 		WithEndpoints(postgres.NewEndpointRepo(pool)).
+		WithStreams(postgres.NewGatewayRepo(pool)).
 		WithEndpointCalls(calls, cfg.Auth).
 		// The API tokens of gateways and SQL APIs, minted from the console.
 		WithTokens(postgres.NewAPITokenRepo(pool)).

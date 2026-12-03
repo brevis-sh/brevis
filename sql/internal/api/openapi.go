@@ -30,6 +30,7 @@ func openAPI(cfg *Config) map[string]any {
 		}
 		paths[e.Path] = map[string]any{"get": map[string]any{
 			"operationId": e.Name,
+			"summary":     "Read the " + e.Name + " endpoint",
 			"parameters":  params,
 			"responses": map[string]any{
 				"200": map[string]any{"description": "The rows",
@@ -38,7 +39,7 @@ func openAPI(cfg *Config) map[string]any {
 			},
 		}}
 	}
-	return map[string]any{
+	doc := map[string]any{
 		"openapi": "3.1.0",
 		// The file carries no version of its own; a client regenerates from the live document.
 		"info":  map[string]any{"title": cfg.Name, "version": "1"},
@@ -62,6 +63,10 @@ func openAPI(cfg *Config) map[string]any {
 		},
 		"security": []map[string]any{{"bearer": []string{}}},
 	}
+	if cfg.PublicURL != "" {
+		doc["servers"] = []map[string]any{{"url": cfg.PublicURL}}
+	}
+	return doc
 }
 
 // paramSchema is a parameter's declaration as a JSON Schema: the bounds the
