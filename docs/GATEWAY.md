@@ -54,9 +54,16 @@ existing.
 
 ## In the console
 
-A gateway shares nothing with the engine at runtime, so it appears in the
-console's [`/data`](CATALOG.md) the way a workflow does: its configuration is
-**published**, as a deliberate act.
+**With `listen.auth.tokens_from`, a gateway publishes itself.** When it
+starts, it sends the engine the manifest `gateway describe` prints
+(`POST /api/internal/publish`, with the same service credential as the token
+sync), and retries every 30 seconds until the engine takes it. A deploy is a
+publish, and nobody has to remember one. The credential publishes only its
+own gateway's name. An engine too old for the route answers 404; the gateway
+says so once and the Job below still works.
+
+Without `tokens_from` the gateway shares nothing with the engine at runtime,
+and its configuration is **published** as a separate act:
 
 ```bash
 # in the gateway's deploy pipeline, where the environment is production's

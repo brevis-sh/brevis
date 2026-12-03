@@ -21,9 +21,10 @@ client ──Bearer──► brevis-sql-api ──READ ONLY, bound args──►
 ```
 
 It is the third leg of the cycle the gateway (ingest) and brevis-sql
-(transform) begin, and it shares nothing with the engine at runtime: no
-database, no call, no route. It appears in the console the way a gateway
-does — published, as a deliberate act ([below](#in-the-console)).
+(transform) begin, and it shares no database with the engine. With
+`listen.auth.tokens_from` it publishes itself when it starts, the way a
+gateway does; without it, publishing is a separate act
+([below](#in-the-console)).
 
 ## It is a binary of its own
 
@@ -405,6 +406,10 @@ so a hook that puts a value in its error puts it in the log. A panic is
 logged by its type and where it happened, never by the value it carried.
 
 ## In the console
+
+With `listen.auth.tokens_from` the API does this itself when it starts
+(`POST /api/internal/publish`, under the same service credential as the token
+sync, retried every 30 seconds until the engine takes it). Otherwise:
 
 ```bash
 brevis-sql-api describe --config api.yaml --out manifest.json   # opens nothing

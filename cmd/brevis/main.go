@@ -1488,6 +1488,7 @@ func serve(ctx context.Context) error {
 		// the engine reads no API and no API reaches it.
 		WithEndpoints(postgres.NewEndpointRepo(pool)).
 		WithStreams(postgres.NewGatewayRepo(pool)).
+		WithPublishers(postgres.NewPublishers(pool)).
 		WithEndpointCalls(calls, cfg.Auth).
 		// The API tokens of gateways and SQL APIs, minted from the console.
 		WithTokens(postgres.NewAPITokenRepo(pool)).

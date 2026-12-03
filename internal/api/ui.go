@@ -158,7 +158,10 @@ type UI struct {
 	// published is every published gateway stream, for /api/openapi.json. Nil
 	// leaves them out of the document.
 	published StreamsLister
-	failing   FailingReader
+	// publishers store the manifests services publish at start; nil turns
+	// POST /api/internal/publish off.
+	publishers Publishers
+	failing    FailingReader
 
 	// attention is the Catalog badge's count, kept for attentionTTL: the
 	// catalog is read whole to count it, and every page draws the badge.

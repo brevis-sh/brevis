@@ -82,6 +82,7 @@ func New(cfg *Config) (*Server, error) {
 			// Until the first sync only the environment's keys (none, if
 			// there are none) are accepted: never open.
 			src = newTokenSource(a.TokensFrom, bearer, tokensKind, cfg.Name, host, keys, TokensEvery, time.Now)
+			src.manifest = cfg.Manifest
 			src.log = os.Stderr
 			keys = src.Ring()
 		}

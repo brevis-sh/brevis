@@ -127,6 +127,12 @@ func run(args []string, hooks *Hooks, out, errOut io.Writer) int {
 		return 0
 	}
 	overrideListen(cfg, *addr, *metricsAddr)
+	// What `describe` prints, published by the running API itself when it
+	// syncs tokens with the engine: no publish Job to remember.
+	if cfg.Manifest, err = api.Describe(*config, cfg, reg); err != nil {
+		_, _ = fmt.Fprintln(errOut, err)
+		return 1
+	}
 	if err := serve(cfg, out); err != nil {
 		_, _ = fmt.Fprintln(errOut, err)
 		return 1

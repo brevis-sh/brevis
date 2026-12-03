@@ -38,6 +38,15 @@ type fakeEngine struct {
 	redirect bool
 	asked    []syncAsk
 	srv      *httptest.Server
+
+	// published is every manifest POSTed to /api/internal/publish, with its
+	// bearer.
+	published []publishAsk
+}
+
+type publishAsk struct {
+	Body []byte
+	Auth string
 }
 
 type syncAsk struct {
@@ -57,6 +66,11 @@ func newFakeEngine(t *testing.T) *fakeEngine {
 			return
 		}
 		body, _ := io.ReadAll(r.Body)
+		if r.URL.Path == "/api/internal/publish" {
+			e.published = append(e.published, publishAsk{body, r.Header.Get("Authorization")})
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
 		var ask syncAsk
 		_ = json.Unmarshal(body, &ask)
 		ask.Auth = r.Header.Get("Authorization")

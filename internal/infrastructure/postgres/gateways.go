@@ -206,3 +206,22 @@ func (r *GatewayRepo) Streams(ctx context.Context) ([]PublishedStream, error) {
 	}
 	return out, rows.Err()
 }
+
+// Publishers is both publishes behind one value, for the services that
+// publish themselves (POST /api/internal/publish).
+type Publishers struct {
+	gateways  *GatewayRepo
+	endpoints *EndpointRepo
+}
+
+func NewPublishers(p *Pool) Publishers {
+	return Publishers{gateways: NewGatewayRepo(p), endpoints: NewEndpointRepo(p)}
+}
+
+func (p Publishers) PublishGateway(ctx context.Context, m catalog.Manifest, at time.Time, actor string) error {
+	return p.gateways.Publish(ctx, m, at, actor)
+}
+
+func (p Publishers) PublishEndpoints(ctx context.Context, m catalog.Endpoints, at time.Time, actor string) error {
+	return p.endpoints.Publish(ctx, m, at, actor)
+}

@@ -55,6 +55,10 @@ type tokenSource struct {
 	ok     bool // the last attempt worked
 	failed bool // a failure has been logged and no success since
 	lastOK time.Time
+
+	// manifest is what publishSelf still has to send; nil once sent.
+	manifest      []byte
+	publishFailed bool
 }
 
 func newTokenSource(base, bearer, kind, owner, instance string, env ring, every time.Duration, now func() time.Time) *tokenSource {
@@ -102,6 +106,7 @@ func (s *tokenSource) Run(ctx context.Context) {
 	t := time.NewTicker(s.every)
 	defer t.Stop()
 	for {
+		s.publishSelf(ctx)
 		_ = s.sync(ctx)
 		select {
 		case <-ctx.Done():

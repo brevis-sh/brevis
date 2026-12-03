@@ -21,6 +21,7 @@ The engine's tag is `vX.Y.Z`, with no prefix; the SDK's carries `sdk/`.
 ### Added: one OpenAPI document for everything Brevis serves
 
 - **`GET /api/openapi.json`** (behind the console login) is an OpenAPI 3.1 document of the engine's own API and of every published gateway stream and SQL API endpoint, read from the database per request: a `brevis gateway publish` or `brevis endpoints publish` shows up at once, with no restart. Each stream and endpoint carries its own service's address (`servers`, from the new `public_url`) and the `token` scheme; the engine proxies none of them. A path two services share is listed once, and the others are named in `x-brevis-conflicts`.
+- **Gateways and SQL APIs publish themselves.** `POST /api/internal/publish` takes the manifest a service's `describe` prints, under that service's sync credential (it publishes only its own name), so a deploy is a publish with no Job to remember. Needs `BREVIS_INTERNAL_TOKEN`; without it the route answers 404. `brevis gateway publish` and `brevis endpoints publish` still work.
 - The engine's part is `internal/api/openapi.yaml`, written by hand; a test fails when a registered route is missing from it or a listed one no longer exists.
 - Migration `00037` adds `gateway_manifests` (each gateway's `public_url`) and `api_manifests.public_url`. New table and a defaulted column: a rolling update is safe. A manifest's `public_url` must be an absolute http(s) URL with no credentials, query or fragment.
 

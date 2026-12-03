@@ -321,6 +321,15 @@ func New(cfg *Config, hooks *Hooks, opts ...Option) (*Server, error) {
 		// are none) are accepted: never open.
 		s.tokens = newTokenSource(a.TokensFrom, bearer, tokensKind, cfg.Name, host, keys, TokensEvery, time.Now)
 		s.tokens.onRing = func(r ring) { s.keys.Store(&r) }
+		// The same manifest `gateway describe` prints, published by the token
+		// loop: see publishSelf.
+		m, err := Describe(cfg, o.catalog, "", time.Now())
+		if err != nil {
+			return nil, err
+		}
+		if s.tokens.manifest, err = json.Marshal(m); err != nil {
+			return nil, err
+		}
 		s.metrics.enableTokens(s.tokens)
 		keys = s.tokens.Ring()
 	}

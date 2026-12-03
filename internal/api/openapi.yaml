@@ -925,6 +925,26 @@ paths:
         "400": {$ref: "#/components/responses/Error"}
         "401": {$ref: "#/components/responses/Error"}
         "404": {$ref: "#/components/responses/Error"}
+  /api/internal/publish:
+    post:
+      tags: [tokens]
+      operationId: servicePublish
+      summary: "A service publishes its own manifest"
+      description: >-
+        What a gateway or a SQL API sends when it starts: the output of its describe. The service's
+        sync credential publishes that service's manifest and no other. Not for people.
+      security: [{service: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [kind], properties: {kind: {type: string, enum: [gateway-manifest, endpoints]}}, additionalProperties: true}
+      responses:
+        "204": {description: Published}
+        "400": {$ref: "#/components/responses/Error"}
+        "401": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "500": {$ref: "#/components/responses/Error"}
 components:
   securitySchemes:
     session: {type: apiKey, in: cookie, name: brevis_session, description: Set by POST /api/login}

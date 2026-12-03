@@ -80,6 +80,10 @@ type Config struct {
 	// Audit receives one JSON line per request. Nil writes none.
 	Audit io.Writer `yaml:"-"`
 
+	// Manifest is the file's `describe` output, which the token loop
+	// publishes to the engine; nil publishes nothing.
+	Manifest []byte `yaml:"-"`
+
 	// Env is BREVIS_ENV, read by the binary and never from the file: a file
 	// that could declare itself local would be a file that turns off
 	// authentication.
