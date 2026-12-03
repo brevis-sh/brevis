@@ -17,7 +17,7 @@ func TestARunningGatewayPublishesItsManifestOnce(t *testing.T) {
 	done := make(chan struct{})
 	go func() { srv.Run(ctx); close(done) }()
 	deadline := time.Now().Add(5 * time.Second)
-	for e.calls() == 0 && time.Now().Before(deadline) {
+	for (e.calls() == 0 || e.publishes() == 0) && time.Now().Before(deadline) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	cancel()

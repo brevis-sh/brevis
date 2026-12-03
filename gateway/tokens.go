@@ -62,12 +62,16 @@ type tokenSource struct {
 	manifest      []byte
 	publishDone   bool
 	publishFailed bool
+	// started is when this process started: the engine keeps the manifest
+	// of the replica started last, so replicas never take turns.
+	started time.Time
 }
 
 func newTokenSource(base, bearer, kind, owner, instance string, env ring, every time.Duration, now func() time.Time) *tokenSource {
 	return &tokenSource{
 		url: strings.TrimRight(base, "/") + tokensPath, bearer: bearer, kind: kind, owner: owner,
 		instance: instance, env: env, every: every, now: now, ring: env, used: map[string]bool{},
+		started: now(),
 		client: &http.Client{Timeout: tokensTimeout,
 			// NO REDIRECT IS FOLLOWED, the endpoint call's reason: Go re-sends
 			// Authorization to a redirect on the same host, handing the
@@ -178,6 +182,15 @@ func (s *tokenSource) exchange(ctx context.Context) error {
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+s.bearer)
+	s.mu.Lock()
+	if s.manifest != nil {
+		// Headers, not body fields: an older engine refuses an unknown
+		// field in this body and ignores an unknown header.
+		sum := sha256.Sum256(s.manifest)
+		req.Header.Set(headerManifestHash, hex.EncodeToString(sum[:]))
+		req.Header.Set(headerStarted, s.started.UTC().Format(time.RFC3339Nano))
+	}
+	s.mu.Unlock()
 	resp, err := s.client.Do(req) // #nosec G704 -- tokens_from, the engine address in the operator's config
 	if err != nil {
 		// A *url.Error carries the URL, userinfo included: say the cause only.

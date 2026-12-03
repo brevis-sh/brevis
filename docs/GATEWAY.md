@@ -59,16 +59,36 @@ starts, it sends the engine the manifest `gateway describe` prints
 (`POST /api/internal/publish`, with the same service credential as the token
 sync), and retries every 30 seconds until the engine takes it. A deploy is a
 publish, and nobody has to remember one. The credential publishes only its
-own gateway's name. An engine too old for the route answers 404; the gateway
-says so once and the Job below still works.
+own gateway's name.
 
-**And it leaves by itself.** When no replica of a gateway has synced for
-`BREVIS_UNPUBLISH_AFTER` (24 hours by default), the engine unpublishes it.
-Never on a replica's own word: a pod that stops cannot know it is the last, so
-a rollout would empty the console. Nothing is removed before the engine has
-been up that long, nor while no service at all is syncing (the engine's or the
-network's silence). A gateway removed this way that syncs again is asked to
-publish, and does, with no restart.
+**A changed configuration is noticed, and the newest replica wins.** Every
+token sync carries the hash of the manifest the replica runs and when the
+replica started, as headers. The engine asks for the manifest again when the
+console holds another one published by a replica started no later than the
+asking one, and refuses (409) a publish from a replica started earlier than the
+published one: during a rollout an old pod that restarts never puts the old
+configuration back, and two replicas never take turns. A `brevis gateway
+publish` counts as a replica started when it ran.
+
+**Either can be upgraded first.** What is new travels in headers, which an
+older engine ignores (it refuses unknown fields in the sync's body). An engine
+without the publish route answers 404; the gateway stops trying, and the engine
+asks for the manifest on the first sync after it is upgraded. An older gateway
+ignores the engine's request and keeps the Job.
+
+**And it leaves by itself.** The engine unpublishes a gateway with no sign of
+life for `BREVIS_UNPUBLISH_AFTER` (24 hours by default). A sign of life is a
+token sync from any replica or a metrics scrape of any of them. Never on a
+replica's own word: a pod that stops cannot know it is the last, and a rollout
+would empty the console. Three guards keep an outage from reading as a
+decommission: silence is counted only over the engine's own unbroken watch
+(kept in the database, so an engine deploy does not restart it and an outage
+longer than 15 minutes does); nothing is removed while no service shows a sign
+of life; and nothing while more than half of the services look gone at once.
+One engine process sweeps at a time. A gateway removed by mistake is asked to
+publish on its next sync, and comes back with no restart. None of this is on the
+path of an event: a gateway that cannot describe itself or reach the engine
+still starts and lands events.
 
 Without `tokens_from` the gateway shares nothing with the engine at runtime,
 and its configuration is **published** as a separate act:

@@ -7,9 +7,14 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"time"
 )
 
-const publishPath = "/api/internal/publish"
+const (
+	publishPath        = "/api/internal/publish"
+	headerManifestHash = "X-Brevis-Manifest-Hash"
+	headerStarted      = "X-Brevis-Started"
+)
 
 // publishSelf sends this gateway's manifest to the engine, once per process,
 // from the token loop: a gateway that runs is a gateway the console and the
@@ -31,9 +36,14 @@ func (s *tokenSource) publishSelf(ctx context.Context) {
 	case err == nil && status == http.StatusNoContent:
 		s.publishDone, s.publishFailed = true, false
 		s.say("published this gateway's manifest to the engine")
+	case err == nil && status == http.StatusConflict:
+		// A replica started later published its own: it wins, and this one
+		// stops until the engine asks again.
+		s.publishDone, s.publishFailed = true, false
 	case err == nil && status == http.StatusNotFound:
+		// Asked again by the token sync once the engine takes publishes.
 		s.publishDone = true
-		s.say("the engine does not take publishes (404): publish the manifest with `brevis gateway publish`")
+		s.say("the engine does not take publishes yet (404); it will ask for the manifest once it does")
 	case !s.publishFailed:
 		s.publishFailed = true
 		if err == nil {
@@ -53,6 +63,7 @@ func (s *tokenSource) post(ctx context.Context, path string, body []byte) (int, 
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+s.bearer)
+	req.Header.Set(headerStarted, s.started.UTC().Format(time.RFC3339Nano))
 	resp, err := s.client.Do(req) // #nosec G704 -- tokens_from, the engine address in the operator's config
 	if err != nil {
 		return 0, errors.New("the engine could not be reached")

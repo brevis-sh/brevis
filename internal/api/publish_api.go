@@ -2,13 +2,17 @@ package api
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"strings"
 	"time"
 
 	"brevis.sh/brevis/internal/domain/catalog"
+	"brevis.sh/brevis/internal/infrastructure/postgres"
 )
 
 // maxPublishBody bounds a manifest: a gateway's or an API's whole
@@ -17,9 +21,39 @@ const maxPublishBody = 4 << 20
 
 // Publishers store what a gateway or a SQL API publishes about itself.
 type Publishers interface {
-	PublishGateway(ctx context.Context, m catalog.Manifest, at time.Time, actor string) error
-	PublishEndpoints(ctx context.Context, m catalog.Endpoints, at time.Time, actor string) error
-	Published(ctx context.Context, kind, owner string) (bool, error)
+	PublishGateway(ctx context.Context, m catalog.Manifest, at time.Time, actor string, by postgres.By) error
+	PublishEndpoints(ctx context.Context, m catalog.Endpoints, at time.Time, actor string, by postgres.By) error
+	Manifest(ctx context.Context, kind, owner string) (postgres.ManifestState, error)
+}
+
+// The headers a service sends beside its sync and its publish. HEADERS AND
+// NOT BODY FIELDS: an engine older than them refuses an unknown field in the
+// sync's body, and ignores an unknown header -- so a service can be upgraded
+// before or after the engine.
+const (
+	headerManifestHash = "X-Brevis-Manifest-Hash"
+	headerStarted      = "X-Brevis-Started"
+)
+
+// startedOf is when the asking replica started, from its header; zero when it
+// did not say or said something else.
+func startedOf(r *http.Request) time.Time {
+	t, err := time.Parse(time.RFC3339Nano, r.Header.Get(headerStarted))
+	if err != nil {
+		return time.Time{}
+	}
+	return t
+}
+
+// askToPublish is whether the token sync asks the replica for its manifest:
+// when the console has none, or holds another one that a replica started
+// earlier published. The replica started last wins, so two replicas of one
+// service never take turns.
+func askToPublish(st postgres.ManifestState, hash string, started time.Time) bool {
+	if !st.Present {
+		return true
+	}
+	return hash != "" && hash != st.Hash && !started.IsZero() && !started.Before(st.Started)
 }
 
 // WithPublishers lets the services publish their own manifests at start.
@@ -54,6 +88,11 @@ func (u *UI) servicePublish(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusUnauthorized, codeSignInRequired)
 		return
 	}
+	sum := sha256.Sum256(data)
+	by := postgres.By{Hash: hex.EncodeToString(sum[:]), Started: startedOf(r)}
+	if by.Started.IsZero() {
+		by.Started = time.Now()
+	}
 	var head struct {
 		Kind string `json:"kind"`
 	}
@@ -81,7 +120,7 @@ func (u *UI) servicePublish(w http.ResponseWriter, r *http.Request) {
 			fail(w, http.StatusBadRequest, codeInvalidRequest, "detail", err.Error())
 			return
 		}
-		err = u.publishers.PublishGateway(r.Context(), m, now, actor(syncKindGate, m.Gateway))
+		err = u.publishers.PublishGateway(r.Context(), m, now, actor(syncKindGate, m.Gateway), by)
 		u.answerPublish(w, err, syncKindGate, m.Gateway)
 	case "endpoints":
 		var name struct {
@@ -97,7 +136,7 @@ func (u *UI) servicePublish(w http.ResponseWriter, r *http.Request) {
 			fail(w, http.StatusBadRequest, codeInvalidRequest, "detail", err.Error())
 			return
 		}
-		err = u.publishers.PublishEndpoints(r.Context(), m, now, actor(syncKindAPI, m.Name))
+		err = u.publishers.PublishEndpoints(r.Context(), m, now, actor(syncKindAPI, m.Name), by)
 		u.answerPublish(w, err, syncKindAPI, m.Name)
 	default:
 		// No kind, no owner to check a credential against.
@@ -106,6 +145,10 @@ func (u *UI) servicePublish(w http.ResponseWriter, r *http.Request) {
 }
 
 func (u *UI) answerPublish(w http.ResponseWriter, err error, kind, owner string) {
+	if errors.Is(err, postgres.ErrStale) {
+		fail(w, http.StatusConflict, codeManifestStale)
+		return
+	}
 	if err != nil {
 		u.log.Error("a service's publish failed", "kind", kind, "owner", owner, "error", err)
 		fail(w, http.StatusInternalServerError, codeUnavailable)

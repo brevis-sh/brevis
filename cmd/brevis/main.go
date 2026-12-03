@@ -1530,8 +1530,12 @@ func serve(ctx context.Context) error {
 
 	// Services that stopped syncing leave the console by themselves; only
 	// where they sync at all, which BREVIS_INTERNAL_TOKEN turns on.
-	if cfg.InternalToken != "" {
-		go api.SweepSilent(ctx, postgres.NewPublishers(pool), cfg.UnpublishAfter, log)
+	// One engine process at a time: the others wait on the lock and take over
+	// when its holder dies.
+	if cfg.InternalToken != "" && cfg.UnpublishAfter > 0 {
+		go pool.RunExclusive(ctx, postgres.SweepLockKey, time.Minute, log, func(ctx context.Context) {
+			api.SweepSilent(ctx, postgres.NewPublishers(pool), cfg.UnpublishAfter, log)
+		})
 	}
 
 	failures := make(chan error, 1)

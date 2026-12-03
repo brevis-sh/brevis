@@ -134,8 +134,11 @@ func (u *UI) tokensSync(w http.ResponseWriter, r *http.Request) {
 	out := map[string]any{"version": version}
 	// A service that is not in the console -- never published, or removed
 	// while it was silent -- is asked to publish itself again.
+	// Its configuration changed is the same: the replica says its manifest's
+	// hash. A read that fails asks nothing -- the sync is what must not fail.
 	if u.publishers != nil {
-		if published, err := u.publishers.Published(ctx, req.Kind, req.Owner); err == nil && !published {
+		st, err := u.publishers.Manifest(ctx, req.Kind, req.Owner)
+		if err == nil && askToPublish(st, r.Header.Get(headerManifestHash), startedOf(r)) {
 			out["publish"] = true
 		}
 	}

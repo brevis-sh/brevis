@@ -598,3 +598,9 @@ func TestAVersionThatReturnsAfterAPartialListStillRevokes(t *testing.T) {
 		t.Errorf("after a whole list the gateway holds %q; want v0", h)
 	}
 }
+
+func (e *fakeEngine) publishes() int {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return len(e.published)
+}

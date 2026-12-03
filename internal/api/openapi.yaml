@@ -922,7 +922,7 @@ paths:
                 properties:
                   version: {type: string}
                   tokens: {type: array, items: {type: object, properties: {id: {type: string}, hash: {type: string}, tenant: {type: string}}}}
-                  publish: {type: boolean, description: "The service is not published: send its manifest to POST /api/internal/publish"}
+                  publish: {type: boolean, description: "Send the manifest to POST /api/internal/publish: the console has none, or another one from a replica started no later (X-Brevis-Manifest-Hash, X-Brevis-Started)"}
         "400": {$ref: "#/components/responses/Error"}
         "401": {$ref: "#/components/responses/Error"}
         "404": {$ref: "#/components/responses/Error"}
@@ -933,7 +933,9 @@ paths:
       summary: "A service publishes its own manifest"
       description: >-
         What a gateway or a SQL API sends when it starts: the output of its describe. The service's
-        sync credential publishes that service's manifest and no other. Not for people.
+        sync credential publishes that service's manifest and no other. X-Brevis-Started says when the
+        replica started; one started before the replica whose manifest is published gets 409
+        manifest_stale. Not for people.
       security: [{service: []}]
       requestBody:
         required: true
@@ -945,6 +947,7 @@ paths:
         "400": {$ref: "#/components/responses/Error"}
         "401": {$ref: "#/components/responses/Error"}
         "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
         "500": {$ref: "#/components/responses/Error"}
 components:
   securitySchemes:

@@ -410,8 +410,10 @@ logged by its type and where it happened, never by the value it carried.
 With `listen.auth.tokens_from` the API does this itself when it starts
 (`POST /api/internal/publish`, under the same service credential as the token
 sync, retried every 30 seconds until the engine takes it), and the engine
-unpublishes it after `BREVIS_UNPUBLISH_AFTER` (24 hours by default) without a
-sync from any replica, as it does a gateway ([GATEWAY.md](GATEWAY.md#in-the-console)).
+unpublishes it after `BREVIS_UNPUBLISH_AFTER` (24 hours by default) with no
+sign of life, under the same rules as a gateway: the newest replica's manifest
+wins, either side can be upgraded first, and three guards keep an outage from
+reading as a decommission ([GATEWAY.md](GATEWAY.md#in-the-console)).
 Otherwise:
 
 ```bash

@@ -144,3 +144,29 @@ func TestTheDocumentMergesWhatIsPublished(t *testing.T) {
 		t.Errorf("conflicts = %v", c)
 	}
 }
+
+type streamsDown struct{}
+
+func (streamsDown) Streams(context.Context) ([]postgres.PublishedStream, error) {
+	return nil, context.DeadlineExceeded
+}
+
+// A read that fails leaves its part out and says so; the engine's own routes
+// are still served.
+func TestTheDocumentDegradesInsteadOfFailing(t *testing.T) {
+	ui := dataUI(catalogFake{}).WithEndpoints(twoAPIs()).WithStreams(streamsDown{})
+	code, doc := dataJSON(t, ui, "GET", "/api/openapi.json", "", "")
+	if code != 200 {
+		t.Fatalf("%d", code)
+	}
+	if p, _ := doc["x-brevis-partial"].([]any); len(p) != 1 || p[0] != "streams" {
+		t.Errorf("x-brevis-partial = %v", doc["x-brevis-partial"])
+	}
+	paths := doc["paths"].(map[string]any)
+	if _, ok := paths["/api/runs"]; !ok {
+		t.Error("the engine's routes are missing")
+	}
+	if _, ok := paths["/v1/orders"]; !ok {
+		t.Error("the endpoints that could be read are missing")
+	}
+}

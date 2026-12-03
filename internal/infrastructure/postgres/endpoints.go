@@ -51,6 +51,11 @@ type APIManifest struct {
 //
 // The manifest must already have been through catalog.ParseEndpoints.
 func (r *EndpointRepo) Publish(ctx context.Context, m catalog.Endpoints, at time.Time, actor string) error {
+	return r.PublishBy(ctx, m, at, actor, By{Started: at})
+}
+
+// PublishBy is Publish, as `by`; see GatewayRepo.PublishBy.
+func (r *EndpointRepo) PublishBy(ctx context.Context, m catalog.Endpoints, at time.Time, actor string, by By) error {
 	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return err
@@ -58,6 +63,14 @@ func (r *EndpointRepo) Publish(ctx context.Context, m catalog.Endpoints, at time
 	defer func() { _ = tx.Rollback(ctx) }()
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, endpointsLock(m.Name)); err != nil {
 		return err
+	}
+	var newer bool
+	if err := tx.QueryRow(ctx, `SELECT $3 <> '' AND EXISTS (SELECT 1 FROM api_manifests WHERE api = $1 AND started_at > $2)`,
+		m.Name, by.Started, by.Hash).Scan(&newer); err != nil {
+		return err
+	}
+	if newer {
+		return ErrStale
 	}
 	before, err := publishedConfigs(ctx, tx, m.Name)
 	if err != nil {
@@ -97,11 +110,12 @@ func (r *EndpointRepo) Publish(ctx context.Context, m catalog.Endpoints, at time
 		}
 	}
 	if _, err := tx.Exec(ctx, `
-		INSERT INTO api_manifests (api, connection, dialect, cache, published_at, public_url)
-		VALUES ($1, $2, $3, $4, $5, $6)
+		INSERT INTO api_manifests (api, connection, dialect, cache, published_at, public_url, manifest_hash, started_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 		ON CONFLICT (api) DO UPDATE SET connection = EXCLUDED.connection, dialect = EXCLUDED.dialect,
-			cache = EXCLUDED.cache, published_at = EXCLUDED.published_at, public_url = EXCLUDED.public_url`,
-		m.Name, m.Connection, m.Dialect, cache, at, m.PublicURL); err != nil {
+			cache = EXCLUDED.cache, published_at = EXCLUDED.published_at, public_url = EXCLUDED.public_url,
+			manifest_hash = EXCLUDED.manifest_hash, started_at = EXCLUDED.started_at`,
+		m.Name, m.Connection, m.Dialect, cache, at, m.PublicURL, by.Hash, by.Started); err != nil {
 		return err
 	}
 	// What is left in before is what this publish removed.

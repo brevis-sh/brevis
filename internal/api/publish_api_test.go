@@ -12,27 +12,36 @@ import (
 	"brevis.sh/brevis/internal/api"
 	"brevis.sh/brevis/internal/branding"
 	"brevis.sh/brevis/internal/domain/catalog"
+	"brevis.sh/brevis/internal/infrastructure/postgres"
 )
 
 type publishersFake struct {
-	present   bool // what Published answers
+	state     postgres.ManifestState // what Manifest answers
+	stale     bool                   // every publish is refused as stale
+	by        []postgres.By
 	gateways  []catalog.Manifest
 	endpoints []catalog.Endpoints
 	actors    []string
 }
 
-func (f *publishersFake) PublishGateway(_ context.Context, m catalog.Manifest, _ time.Time, actor string) error {
-	f.gateways, f.actors = append(f.gateways, m), append(f.actors, actor)
+func (f *publishersFake) PublishGateway(_ context.Context, m catalog.Manifest, _ time.Time, actor string, by postgres.By) error {
+	if f.stale {
+		return postgres.ErrStale
+	}
+	f.gateways, f.actors, f.by = append(f.gateways, m), append(f.actors, actor), append(f.by, by)
 	return nil
 }
 
-func (f *publishersFake) PublishEndpoints(_ context.Context, m catalog.Endpoints, _ time.Time, actor string) error {
-	f.endpoints, f.actors = append(f.endpoints, m), append(f.actors, actor)
+func (f *publishersFake) PublishEndpoints(_ context.Context, m catalog.Endpoints, _ time.Time, actor string, by postgres.By) error {
+	if f.stale {
+		return postgres.ErrStale
+	}
+	f.endpoints, f.actors, f.by = append(f.endpoints, m), append(f.actors, actor), append(f.by, by)
 	return nil
 }
 
-func (f *publishersFake) Published(context.Context, string, string) (bool, error) {
-	return f.present, nil
+func (f *publishersFake) Manifest(context.Context, string, string) (postgres.ManifestState, error) {
+	return f.state, nil
 }
 
 const (
@@ -41,6 +50,10 @@ const (
 )
 
 func publishCall(f *publishersFake, token, bearer, body string) int {
+	return publishCallStarted(f, token, bearer, body, "")
+}
+
+func publishCallStarted(f *publishersFake, token, bearer, body, started string) int {
 	ui := api.NewUI(nil, nil, nil, nil, nil, nil, branding.Default(), slog.New(slog.DiscardHandler)).
 		WithInternalToken(token)
 	if f != nil {
@@ -51,6 +64,9 @@ func publishCall(f *publishersFake, token, bearer, body string) int {
 	r := httptest.NewRequest("POST", "/api/internal/publish", strings.NewReader(body))
 	if bearer != "" {
 		r.Header.Set("Authorization", "Bearer "+bearer)
+	}
+	if started != "" {
+		r.Header.Set("X-Brevis-Started", started)
 	}
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, r)
@@ -102,18 +118,62 @@ func TestACredentialPublishesOnlyItsOwnService(t *testing.T) {
 	}
 }
 
-// A service the console does not have -- never published, or removed while
-// it was silent -- is told so on its next sync, and publishes itself again.
-func TestTheSyncAsksAnUnpublishedServiceToPublish(t *testing.T) {
-	for _, present := range []bool{false, true} {
-		f := &tokensFake{}
-		ui := syncUI(f, internalToken).WithPublishers(&publishersFake{present: present})
-		rec := syncCall(t, ui, api.SyncCredential(internalToken, "gateway", "intake"), "", syncBody)
-		if rec.Code != http.StatusOK {
-			t.Fatalf("%d", rec.Code)
+// The publish is stored as its replica: when it started, and the hash of what
+// it sent. One from a replica older than the published one is refused, so an
+// old pod restarting in a rollout does not put the old configuration back.
+func TestAPublishIsStoredAsItsReplica(t *testing.T) {
+	f := &publishersFake{}
+	cred := api.SyncCredential(internalToken, "gateway", "intake")
+	if code := publishCallStarted(f, internalToken, cred, gatewayManifest, "2026-12-03T10:00:00Z"); code != http.StatusNoContent {
+		t.Fatalf("%d", code)
+	}
+	if by := f.by[0]; !by.Started.Equal(time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)) || len(by.Hash) != 64 {
+		t.Errorf("by = %+v", by)
+	}
+	f.stale = true
+	if code := publishCallStarted(f, internalToken, cred, gatewayManifest, "2026-12-03T09:00:00Z"); code != http.StatusConflict {
+		t.Errorf("a stale publish = %d, want 409", code)
+	}
+}
+
+// The sync asks for the manifest when the console has none, or has another
+// one from a replica started no later than the asking one; never when the
+// asking replica is older, or said nothing (a service before this release).
+func TestTheSyncAsksForTheManifestOnlyWhenItShould(t *testing.T) {
+	at := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
+	held := postgres.ManifestState{Present: true, Hash: "aaa", Started: at}
+	for name, c := range map[string]struct {
+		state   postgres.ManifestState
+		hash    string
+		started string
+		ask     bool
+	}{
+		"not published":                {postgres.ManifestState{}, "", "", true},
+		"the same manifest":            {held, "aaa", "2026-12-03T11:00:00Z", false},
+		"another one, from a newer":    {held, "bbb", "2026-12-03T11:00:00Z", true},
+		"another one, from an older":   {held, "bbb", "2026-12-03T09:00:00Z", false},
+		"a service that says nothing":  {held, "", "", false},
+		"a hash with no start time":    {held, "bbb", "", false},
+		"published before it was kept": {postgres.ManifestState{Present: true}, "bbb", "2026-12-03T11:00:00Z", true},
+	} {
+		ui := syncUI(&tokensFake{}, internalToken).WithPublishers(&publishersFake{state: c.state})
+		mux := http.NewServeMux()
+		ui.Registrar(mux)
+		r := httptest.NewRequest("POST", "/api/internal/tokens", strings.NewReader(syncBody))
+		r.Header.Set("Authorization", "Bearer "+api.SyncCredential(internalToken, "gateway", "intake"))
+		if c.hash != "" {
+			r.Header.Set("X-Brevis-Manifest-Hash", c.hash)
 		}
-		if asked := strings.Contains(rec.Body.String(), `"publish":true`); asked == present {
-			t.Errorf("published=%v: the sync answered %s", present, rec.Body)
+		if c.started != "" {
+			r.Header.Set("X-Brevis-Started", c.started)
+		}
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, r)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s: %d", name, rec.Code)
+		}
+		if asked := strings.Contains(rec.Body.String(), `"publish":true`); asked != c.ask {
+			t.Errorf("%s: asked = %v, want %v", name, asked, c.ask)
 		}
 	}
 }

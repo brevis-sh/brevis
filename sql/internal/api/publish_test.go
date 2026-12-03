@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"testing"
+	"time"
 )
 
 // AN API THAT RUNS PUBLISHES ITSELF, once: after the engine took it, the
@@ -58,5 +59,34 @@ func TestAnAPIRepublishesWhenTheSyncAsks(t *testing.T) {
 	s.tokens.publishSelf(context.Background())
 	if len(e.published) != 2 {
 		t.Errorf("published %d times, want 2: at start and when asked", len(e.published))
+	}
+}
+
+// A 409 is a replica started later winning: this one stops trying.
+func TestAStalePublishStopsTrying(t *testing.T) {
+	e := newFakeEngine(t)
+	e.stale = true
+	s := consoleServer(t, e.srv.URL, "")
+	s.tokens.manifest = []byte(`{"kind":"endpoints"}`)
+	s.tokens.publishSelf(context.Background())
+	if !s.tokens.publishDone {
+		t.Error("a stale publish is retried")
+	}
+}
+
+// The sync says which manifest this replica runs and when it started, in
+// headers: an older engine ignores them where it would refuse a body field.
+func TestTheSyncSaysTheManifestInHeaders(t *testing.T) {
+	e := newFakeEngine(t)
+	s := consoleServer(t, e.srv.URL, "")
+	s.tokens.manifest = []byte(`{"kind":"endpoints"}`)
+	syncOnce(t, s)
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if h := e.headers.Get("X-Brevis-Manifest-Hash"); len(h) != 64 {
+		t.Errorf("hash header = %q", h)
+	}
+	if _, err := time.Parse(time.RFC3339Nano, e.headers.Get("X-Brevis-Started")); err != nil {
+		t.Errorf("started header: %v", err)
 	}
 }

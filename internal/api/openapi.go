@@ -52,11 +52,15 @@ func (u *UI) apiOpenAPI(w http.ResponseWriter, r *http.Request) {
 		}
 		paths[path] = item
 	}
+	// A READ THAT FAILS LEAVES ITS PART OUT, said in x-brevis-partial, and
+	// the rest is served: a generator or a docs page should not lose the
+	// engine's routes because the streams could not be read this second.
+	var partial []string
 	if u.published != nil {
 		streams, err := u.published.Streams(r.Context())
 		if err != nil {
-			apiError(w, http.StatusInternalServerError, codeUnavailable)
-			return
+			u.log.Error("reading the streams for the OpenAPI document", "error", err)
+			partial = append(partial, "streams")
 		}
 		for _, s := range streams {
 			add(s.Path, "gateway "+s.Gateway, streamPathItem(s))
@@ -65,8 +69,8 @@ func (u *UI) apiOpenAPI(w http.ResponseWriter, r *http.Request) {
 	if u.endpoints != nil {
 		endpoints, err := u.endpoints.List(r.Context())
 		if err != nil {
-			apiError(w, http.StatusInternalServerError, codeUnavailable)
-			return
+			u.log.Error("reading the endpoints for the OpenAPI document", "error", err)
+			partial = append(partial, "endpoints")
 		}
 		for _, e := range endpoints {
 			add(e.Path, "endpoints "+e.API, endpointPathItem(e))
@@ -74,6 +78,9 @@ func (u *UI) apiOpenAPI(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(conflicts) > 0 {
 		doc["x-brevis-conflicts"] = conflicts
+	}
+	if len(partial) > 0 {
+		doc["x-brevis-partial"] = partial
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, doc)
