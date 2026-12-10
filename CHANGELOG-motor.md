@@ -16,7 +16,7 @@ The engine's tag is `vX.Y.Z`, with no prefix; the SDK's carries `sdk/`.
 
 ---
 
-## [Unreleased]
+## [0.50.0] — 2026-12-10
 
 ### Changed: the engine calls the services with a credential of its own
 
