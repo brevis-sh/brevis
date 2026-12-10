@@ -37,8 +37,13 @@ func lines(t *testing.T, r io.Reader) []remote.Line {
 	return out
 }
 
-// finish starts a step and reads its first stream to the end, so the step has
-// exited by the time this returns.
+// finish starts a step, reads its first stream to the end and waits for the
+// agent to file the execution as finished, so by the time this returns the
+// step has exited AND its retention has started.
+//
+// The exit line alone is not that moment: the agent writes it first and moves
+// the execution after (a resume in between must find it), so a test that
+// advanced its clock on the exit line raced the stamp it was about to read.
 func finish(t *testing.T, a *agent.Agent, id, command string) []remote.Line {
 	t.Helper()
 	stream, err := a.Start(context.Background(), remote.StartRequest{
@@ -48,7 +53,14 @@ func finish(t *testing.T, a *agent.Agent, id, command string) []remote.Line {
 		t.Fatal(err)
 	}
 	defer func() { _ = stream.Close() }()
-	return lines(t, stream)
+	out := lines(t, stream)
+	for deadline := time.Now().Add(10 * time.Second); !a.Finished(id); {
+		if time.Now().After(deadline) {
+			t.Fatalf("%s exited and was never filed as finished", id)
+		}
+		time.Sleep(time.Millisecond)
+	}
+	return out
 }
 
 func exitOf(ls []remote.Line) (int, bool) {
