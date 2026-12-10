@@ -567,6 +567,7 @@ paths:
                   params: {type: array, items: {type: object}}
                   limits: {type: object}
                   canRun: {type: boolean}
+                  mcp: {$ref: "#/components/schemas/MCPTool"}
         "404": {$ref: "#/components/responses/Error"}
         "500": {$ref: "#/components/responses/Error"}
   /api/endpoints/{api}/{name}/call:
@@ -715,6 +716,7 @@ paths:
                   cards: {type: array, items: {type: object}}
                   yaml: {type: string}
                   testEvent: {type: object}
+                  mcp: {$ref: "#/components/schemas/MCPTool"}
         "404": {$ref: "#/components/responses/Error"}
         "500": {$ref: "#/components/responses/Error"}
     post:
@@ -1068,6 +1070,25 @@ components:
     token: {type: http, scheme: bearer, description: "A token made in the console, for a gateway or a SQL API"}
     mcp: {type: http, scheme: bearer, description: "A token made in the console of kind mcp; its scopes are the groups of tools it reaches"}
   schemas:
+    MCPTool:
+      description: >-
+        Where an endpoint or a stream stands as a tool of the engine's MCP endpoint. Null when it did not ask to be
+        one (no `mcp:` block in its file). `listed` is whether tools/list carries it for a token that has `group`
+        among its scopes; when it does not, `reason` says why, and `detail` carries the engine's own words for a
+        tool it refused.
+      type: [object, "null"]
+      properties:
+        tool: {type: string, description: The tool's name.}
+        group: {type: string, enum: [endpoints, ingest]}
+        listed: {type: boolean}
+        reason:
+          type: string
+          enum: ["", mcp_off, group_off, not_callable, name_taken, name_too_long, refused]
+          description: >-
+            Empty when listed. `mcp_off`: this engine has no mcp.yml. `group_off`: mcp.yml keeps the group off.
+            `not_callable`: the engine has no address for the API or the gateway. `name_taken`: another tool has the
+            name. `name_too_long`: the name is over 64 characters. `refused`: the tool is malformed; see `detail`.
+        detail: {type: string}
     Error:
       type: object
       required: [error]

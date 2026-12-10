@@ -15,6 +15,7 @@ import { Freshness, FreshnessMark } from "../ui/status";
 import { EndpointFreshness, endpointHref, kindOf, splitTarget, useParamsSaid } from "./endpoints";
 import { ErrorText } from "../api/errors";
 import { useErrorText } from "../api/errors";
+import { McpToolLine, type McpTool } from "../ui/mcp-tool";
 
 type Lineage = {
   target: string;
@@ -49,6 +50,7 @@ type Endpoint = {
   form: Field[];
   curlHead: string;
   curlBase: string;
+  mcp: McpTool | null;
 };
 type Answer = {
   status: number;
@@ -104,6 +106,7 @@ const GHOST: Endpoint = {
   ],
   curlHead: "curl ",
   curlBase: "https://api.example.com/v1/endpoint_path",
+  mcp: null,
 };
 const gh = (ghost: boolean) => (ghost ? "sk-ghost" : "");
 
@@ -529,6 +532,7 @@ function EndpointPage({ api, name, d, ghost }: { api: string; name: string; d: E
               </>
             )}
           </div>
+          <McpToolLine mcp={d.mcp} />
           <EndpointPanel api={api} name={name} />
           <LineagePanel d={d} ghost={ghost} />
           <CachePanel c={d.cache} ghost={ghost} />

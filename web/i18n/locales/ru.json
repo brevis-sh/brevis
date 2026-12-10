@@ -1,5 +1,5 @@
 {
-  "_review": "full-file pass by a model acting as a native-level reviewer (not a human native speaker); a human native speaker is still wanted for: state.degraded (деградация), state.quiet (затишье) and state.failing (падает, ops idiom kept for workflows, streams and chips alike), streams.health.* (отброшен for a batch Brevis gives up on), the Latin loanwords kept on purpose (stream, workflow, gateway, hook, endpoint, slot, merge, dead letter; Workflows/Endpoints are fixed by the glossary even in plural labels) and the inflection-free labels used for Latin nouns (Workflows: N). Terms: run = запуск, load = загрузка, batch load = пакетная загрузка, batch = батч, buffer = буфер, destination = назначение, source = источник, writer = записывающий, pipeline = пайплайн, concurrency = параллелизм, scrape = опрос, rerun = перезапуск. Tokens page (2026-12 fix wave): 'заменить' is the one verb for rotate (error.token_revoked said 'перевыпустить'), 'отозвать' for revoke, 'перекрытие' for the grace overlap, and the few/many forms of tokens.silent.",
+  "_review": "full-file pass by a model acting as a native-level reviewer (not a human native speaker); a human native speaker is still wanted for: state.degraded (деградация), state.quiet (затишье) and state.failing (падает, ops idiom kept for workflows, streams and chips alike), streams.health.* (отброшен for a batch Brevis gives up on), the Latin loanwords kept on purpose (stream, workflow, gateway, hook, endpoint, slot, merge, dead letter; Workflows/Endpoints are fixed by the glossary even in plural labels) and the inflection-free labels used for Latin nouns (Workflows: N). Terms: run = запуск, load = загрузка, batch load = пакетная загрузка, batch = батч, buffer = буфер, destination = назначение, source = источник, writer = записывающий, pipeline = пайплайн, concurrency = параллелизм, scrape = опрос, rerun = перезапуск. Tokens page (2026-12 fix wave): 'заменить' is the one verb for rotate (error.token_revoked said 'перевыпустить'), 'отозвать' for revoke, 'перекрытие' for the grace overlap, and the few/many forms of tokens.silent. MCP tool line (2026-12, mcptool.*): nine messages written by a model and not yet read by a native speaker; 'listed' and the reasons a tool is not listed are the wording to confirm.",
   "app.not_found": "Не найдено.",
   "auto.adjusted_at": "часы, которые читаются вместо now()",
   "auto.date": "день UTC из adjusted_at — партиция",
@@ -600,6 +600,15 @@
   "metrics.unreachable.never": "ещё не отвечал",
   "metrics.waiting": "Ожидание первого опроса",
   "metrics.waiting.text": "Для расчёта скорости нужны два замера. Первый — лишь отправная точка; числа появятся через несколько секунд.",
+  "mcptool.label": "Инструмент MCP",
+  "mcptool.listed": "В списке для MCP-токенов с областью доступа {group}.",
+  "mcptool.unlisted": "Нет в списке ни для одного токена.",
+  "mcptool.reason.mcp_off": "Эта установка не обслуживает MCP: его должен включить администратор.",
+  "mcptool.reason.group_off": "Группа {group} выключена в mcp.yml этой установки.",
+  "mcptool.reason.not_callable": "У движка нет адреса сервиса, который стоит за ним (BREVIS_ENDPOINTS_URLS для API, BREVIS_GATEWAY_URLS для gateway).",
+  "mcptool.reason.name_taken": "Это имя уже занято другим инструментом.",
+  "mcptool.reason.name_too_long": "Имя длиннее 64 символов.",
+  "mcptool.reason.refused": "Движок отклонил его:",
   "nav.catalog": "Каталог",
   "nav.catalog.attention": {
     "one": "{count} назначение требует внимания",

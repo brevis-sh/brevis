@@ -1,5 +1,5 @@
 {
-  "_review": "full-file pass by a model acting as a native-level reviewer (not a human native speaker). Glossary-pinned product nouns stay in Latin as one family (workflow, endpoint, gateway, slot, dead letter, sink, landed, append/merge); step is 단계 everywhere, stage is 스테이지, stream 스트림, buffer 버퍼, manifest 매니페스트, hook 훅, scrape 스크레이프. A human native speaker is still wanted for: state.quiet (수신 없음), state.degraded (성능 저하), state.pending (보류), the lower-bound wording 최소치 (metrics.dropped, metrics.partial, streams.health.replicas_partial), the summary.* fragments (the server joins them with ASCII commas, so they read as notes), and whether engineers prefer 워크플로/엔드포인트 over the Latin words. Tokens page (2026-12 fix wave): 폐기 for revoke and 교체 for rotate (not 로테이션), 중복 기간 for the grace overlap, 미사용 for a token never used, 레플리카 for a pod.",
+  "_review": "full-file pass by a model acting as a native-level reviewer (not a human native speaker). Glossary-pinned product nouns stay in Latin as one family (workflow, endpoint, gateway, slot, dead letter, sink, landed, append/merge); step is 단계 everywhere, stage is 스테이지, stream 스트림, buffer 버퍼, manifest 매니페스트, hook 훅, scrape 스크레이프. A human native speaker is still wanted for: state.quiet (수신 없음), state.degraded (성능 저하), state.pending (보류), the lower-bound wording 최소치 (metrics.dropped, metrics.partial, streams.health.replicas_partial), the summary.* fragments (the server joins them with ASCII commas, so they read as notes), and whether engineers prefer 워크플로/엔드포인트 over the Latin words. Tokens page (2026-12 fix wave): 폐기 for revoke and 교체 for rotate (not 로테이션), 중복 기간 for the grace overlap, 미사용 for a token never used, 레플리카 for a pod. MCP tool line (2026-12, mcptool.*): nine messages written by a model and not yet read by a native speaker; 'listed' and the reasons a tool is not listed are the wording to confirm.",
   "app.not_found": "찾을 수 없습니다.",
   "auto.adjusted_at": "now() 대신 읽을 시계",
   "auto.date": "adjusted_at의 UTC 날짜(파티션)",
@@ -604,6 +604,15 @@
   "metrics.unreachable.never": "아직 응답한 적이 없습니다",
   "metrics.waiting": "첫 스크레이프를 기다리는 중",
   "metrics.waiting.text": "속도를 계산하려면 스크레이프가 두 번 필요합니다. 첫 번째는 기준점일 뿐이며 숫자는 몇 초 안에 나타납니다.",
+  "mcptool.label": "MCP 도구",
+  "mcptool.listed": "{group} 스코프가 있는 MCP 토큰에 표시됩니다.",
+  "mcptool.unlisted": "어떤 토큰에도 표시되지 않습니다.",
+  "mcptool.reason.mcp_off": "이 설치 환경은 MCP를 제공하지 않습니다. 관리자가 켜야 합니다.",
+  "mcptool.reason.group_off": "이 설치 환경의 mcp.yml에서 {group} 그룹이 꺼져 있습니다.",
+  "mcptool.reason.not_callable": "엔진에 뒤쪽 서비스의 주소가 없습니다(API는 BREVIS_ENDPOINTS_URLS, gateway는 BREVIS_GATEWAY_URLS).",
+  "mcptool.reason.name_taken": "다른 도구가 이미 이 이름을 쓰고 있습니다.",
+  "mcptool.reason.name_too_long": "이름이 64자를 넘습니다.",
+  "mcptool.reason.refused": "엔진이 거부했습니다:",
   "nav.catalog": "카탈로그",
   "nav.catalog.attention": {
     "one": "확인이 필요한 목적지 {count}개",

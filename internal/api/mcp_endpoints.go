@@ -46,7 +46,8 @@ func mcpEndpointsTools() []mcp.Tool {
 			Name:  "get_endpoint",
 			Group: mcp.GroupEndpoints,
 			Description: "Read one endpoint's contract: its parameters (type, bounds, default), its limits, the models its " +
-				"SQL reads and whether they are up to date, how its answers are cached, and where it is served.",
+				"SQL reads and whether they are up to date, how its answers are cached, and where it is served. `mcp` says whether " +
+				"it is an MCP tool and, when it asked to be one and is not listed, why; null when it did not ask.",
 			Input: &mcp.Schema{Type: "object", Required: []string{"api", "name"}, Properties: map[string]*mcp.Schema{"api": api, "name": name}},
 			Route: mcp.Route{Method: "GET", Path: "/api/endpoints/{api}/{name}"},
 		},
@@ -125,8 +126,9 @@ func mcpEndpointTool(api, name string, e catalog.Endpoint) mcp.Tool {
 		Input:       in,
 		Route: mcp.Route{Method: "POST", Path: mcpEndpointRoute, Body: body, BodyUnder: "params",
 			Fixed: map[string]string{"api": api, "name": name}},
-		Rows:  "rows",
-		After: mcpEndpointAnswer,
+		Rows:   "rows",
+		After:  mcpEndpointAnswer,
+		Origin: mcpEndpointOrigin(api, name),
 	}
 }
 

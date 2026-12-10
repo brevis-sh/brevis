@@ -639,6 +639,10 @@ type StreamView struct {
 	// ReadBy are the published endpoints that read the sink: where the data
 	// goes next, as far as Brevis knows (screen-streams T3).
 	ReadBy []EndpointRef
+
+	// MCP is where the stream stands as a tool of /mcp; nil when it did not
+	// ask to be one.
+	MCP *MCPToolJSON
 }
 
 // BuildStream lays out a stream's page. detail is its sink's, which carries

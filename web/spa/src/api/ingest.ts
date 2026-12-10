@@ -3,6 +3,7 @@
 // Words are never sentences: a Msg is a catalog key and its values, a Cat messages and strings put together; the app
 // says them with useMsg().
 import type { Cat, Msg } from "../i18n";
+import type { McpTool } from "../ui/mcp-tool";
 
 export type Place = { uri: string; kind: string; where: string; what: string; note: string };
 /** `label` is the origin's own name (a database, a driver); `labelMsg` says it where the console has words (http, files). */
@@ -192,4 +193,5 @@ export type Stream = {
   deadLetterPanel: { where: Cat | null; commands: string; readable: boolean; write: string } | null;
   buriedMetric: string;
   testEvent: { format: string; body: string; curlHead: string; lands: string; table: string; allow: string[]; dataset: string };
+  mcp: McpTool | null;
 };

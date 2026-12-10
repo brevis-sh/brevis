@@ -235,7 +235,8 @@ func mcpIngestTool(s ingestStream) mcp.Tool {
 			Fixed: map[string]string{"gateway": s.Gateway, "path": s.Path}},
 		// Sending twice is safe only where the stream derives each record's
 		// id from the event; an auto_table envelope can say DELETE.
-		Hints: &mcp.Hints{Idempotent: s.identity, Destructive: autoTable},
-		After: mcpEndpointAnswer,
+		Hints:  &mcp.Hints{Idempotent: s.identity, Destructive: autoTable},
+		After:  mcpEndpointAnswer,
+		Origin: mcpStreamOrigin(s.Gateway, s.Path),
 	}
 }
