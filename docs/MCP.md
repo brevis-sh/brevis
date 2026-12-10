@@ -254,15 +254,30 @@ endpoints:
   client that cached `tools/list` sees the change when it lists again.
 - **It exists where the engine can call the API**: the group `endpoints` on,
   the scope `endpoints` on the token, the API's address in
-  `BREVIS_ENDPOINTS_URLS` and a key in `BREVIS_ENDPOINTS_KEY`. It is the
-  console's "Try it", called by an agent: the same route, the same limits,
-  the same cache.
+  `BREVIS_ENDPOINTS_URLS`. It is the console's "Try it", called by an
+  agent: the same route, the same limits, the same cache.
+- **The engine's key is its own.** With `BREVIS_INTERNAL_TOKEN` set and an
+  API that takes its keys from this engine (`listen.auth.tokens_from`), the
+  engine derives a credential per API and the API learns it in the key list
+  it already syncs: nobody mints a key for the engine or copies one into its
+  environment. `BREVIS_ENDPOINTS_KEY` still wins when set, for an API whose
+  keys are not this engine's ([`ENDPOINTS.md`](ENDPOINTS.md#in-the-console)).
 - **It answers** `{"status", "cache", "millis", "columns", "rows",
   "truncated", "error"}`. The API's own refusal (a `400` for a value it does
-  not take, a `429`) comes back with `isError` and the API's message.
+  not take, a `429`) comes back with `isError` and the API's message. **A
+  `401` is the engine's key being refused, never the agent's token**: the
+  answer carries `"code": "engine_key_refused"` and the engine's log says
+  which API. With the engine's own credential it lasts until the API's next
+  sync (30 seconds after a start, or after `BREVIS_INTERNAL_TOKEN` changed);
+  with `BREVIS_ENDPOINTS_KEY`, that key is no longer in the API's list.
 
-**As whom.** The engine calls the API with its one key, so **every agent reads
-as that key's tenant**: an mcp token chooses which tools, never which tenant.
+**As whom.** The engine calls the API with one credential, so **every agent
+reads as one tenant**: an mcp token chooses which tools, never which tenant.
+With the engine's own credential the operator names that tenant in
+`BREVIS_ENDPOINTS_TENANT`; with none named, an endpoint declared `tenant: key`
+is no tool (`tenant_unset` below) and only the `tenant: none` ones are called,
+because a tenant nobody chose has no rows and an empty answer reads as a right
+one. With `BREVIS_ENDPOINTS_KEY` the tenant is that key's.
 That is right for an operator's own agents and for endpoints declared
 `tenant: none`. It is not a way to hand one customer's agent its own slice:
 give that customer a key of the API, which is what the keys are for. An
@@ -307,11 +322,16 @@ streams:
   default and is what the listed schema says. With no `input_schema` the
   tool takes any object.
 - **Where the engine posts is the operator's list, never the manifest's.**
-  `BREVIS_GATEWAY_URLS` is `gateway=url` pairs and `BREVIS_GATEWAY_KEY` a key
-  those gateways accept (their `listen.auth`). A
+  `BREVIS_GATEWAY_URLS` is `gateway=url` pairs. A
   manifest's `public_url` is not used: whoever can publish a manifest must
   not be able to send the engine's key to an address of their choosing. A
   stream of a gateway that is not listed is no tool.
+- **The engine's key is its own**, as for the endpoints: derived from
+  `BREVIS_INTERNAL_TOKEN` per gateway, and learned by a gateway that takes
+  its keys from this engine (`listen.auth.tokens_from`). `BREVIS_GATEWAY_KEY`
+  still wins when set, for a gateway whose keys are a list of its own. A
+  gateway that answers `401` refused the engine's key: the answer carries
+  `"code": "engine_key_refused"`.
 - **It answers** the gateway's own `{"status": 202, "accepted", "rejected"}`
   (and `archived` when the claim check kept an event). A full buffer is
   `status: 503` with `retryAfterSeconds` and `isError`.
@@ -343,6 +363,7 @@ block. When it asked and is not listed, `reason` is one of:
 | `mcp_off` | this engine has no `mcp.yml` | set `BREVIS_MCP_FILE` |
 | `group_off` | `mcp.yml` keeps `endpoints` (or `ingest`) off | turn the group on |
 | `not_callable` | the engine has no address for the API or the gateway | name it in `BREVIS_ENDPOINTS_URLS` or `BREVIS_GATEWAY_URLS` |
+| `tenant_unset` | the endpoint is `tenant: key` and the engine calls with its own credential, with no tenant named | set `BREVIS_ENDPOINTS_TENANT`, or declare the endpoint `tenant: none` |
 | `name_taken` | another tool already has the name: two endpoints that normalize to the same `endpoint_<api>_<name>` | rename one |
 | `name_too_long` | the tool's name is over 64 characters | shorten the API's or the endpoint's name |
 | `refused` | the tool is malformed (a schema keyword the engine does not enforce); `detail` carries the engine's words | fix what `detail` names |

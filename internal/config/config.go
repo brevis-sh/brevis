@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -154,6 +155,11 @@ type Config struct {
 	// you are.
 	EndpointsURLs string
 	EndpointsKey  string
+	// EndpointsTenant is the tenant the engine's calls read as when it calls
+	// the APIs with its OWN credential (no EndpointsKey, and InternalToken
+	// set). Empty, the engine calls only endpoints declared `tenant: none`.
+	// With EndpointsKey the tenant is that key's, and naming one is refused.
+	EndpointsTenant string
 
 	// GatewayURLs is where each published gateway accepts events, as
 	// `gateway=url` pairs, and GatewayKey a key those gateways accept: what
@@ -236,10 +242,11 @@ func Load() (Config, error) {
 		SQLServeToken: os.Getenv("BREVIS_SQL_SERVE_TOKEN"),
 		EndpointsURLs: os.Getenv("BREVIS_ENDPOINTS_URLS"),
 
-		EndpointsKey: os.Getenv("BREVIS_ENDPOINTS_KEY"),
-		GatewayURLs:  os.Getenv("BREVIS_GATEWAY_URLS"),
-		GatewayKey:   os.Getenv("BREVIS_GATEWAY_KEY"),
-		MCPFile:      os.Getenv("BREVIS_MCP_FILE"),
+		EndpointsKey:    os.Getenv("BREVIS_ENDPOINTS_KEY"),
+		EndpointsTenant: os.Getenv("BREVIS_ENDPOINTS_TENANT"),
+		GatewayURLs:     os.Getenv("BREVIS_GATEWAY_URLS"),
+		GatewayKey:      os.Getenv("BREVIS_GATEWAY_KEY"),
+		MCPFile:         os.Getenv("BREVIS_MCP_FILE"),
 		Auth: auth.Credential{
 			User:   renamed("BREVIS_AUTH_USER", "BREVIS_AUTH_USUARIO"),
 			Hash:   renamed("BREVIS_AUTH_PASSWORD_HASH", "BREVIS_AUTH_SENHA_HASH"),
@@ -380,6 +387,16 @@ func Load() (Config, error) {
 	// The length only, never the value: the error ends up in a log.
 	if n := len(c.InternalToken); n > 0 && n < 32 {
 		return Config{}, fmt.Errorf("BREVIS_INTERNAL_TOKEN is %d characters; it needs 32 or more (openssl rand -base64 48)", n)
+	}
+	if c.EndpointsTenant != "" {
+		switch {
+		case !endpointsTenant.MatchString(c.EndpointsTenant):
+			return Config{}, fmt.Errorf("BREVIS_ENDPOINTS_TENANT is not a tenant id (letters, digits and _.:- , at most 128)")
+		case c.EndpointsKey != "":
+			return Config{}, fmt.Errorf("BREVIS_ENDPOINTS_TENANT and BREVIS_ENDPOINTS_KEY are both set: a key somebody set already belongs to one tenant; unset one of them")
+		case c.InternalToken == "":
+			return Config{}, fmt.Errorf("BREVIS_ENDPOINTS_TENANT is set and BREVIS_INTERNAL_TOKEN is not: the tenant is for the credential the engine derives from it")
+		}
 	}
 	return c, nil
 }
@@ -570,4 +587,19 @@ func renamed(name, former string) string {
 			"note", "the old name is accepted for now and will be removed in a major version")
 	}
 	return v
+}
+
+// endpointsTenant is what a tenant may be: the shape a brevis-sql-api accepts
+// in its key list.
+var endpointsTenant = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$`)
+
+// DerivesEndpointsKey says the engine calls the SQL APIs with a credential
+// derived from InternalToken: there are APIs to call and nobody set a key.
+func (c Config) DerivesEndpointsKey() bool {
+	return c.InternalToken != "" && c.EndpointsKey == "" && strings.TrimSpace(c.EndpointsURLs) != ""
+}
+
+// DerivesGatewayKey is the same for the gateways.
+func (c Config) DerivesGatewayKey() bool {
+	return c.InternalToken != "" && c.GatewayKey == "" && strings.TrimSpace(c.GatewayURLs) != ""
 }

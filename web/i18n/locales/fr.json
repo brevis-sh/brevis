@@ -1,5 +1,5 @@
 {
-  "_review": "full-file pass by a model acting as a native-level reviewer (not a human native speaker); a human French speaker is still wanted on: 'mis en dead letter' for the gateway's buried batches (streams.health.*, deadletter.metric), 'étape' for step vs 'phase' for the SDK's stages, 'lot' for batch, 'producteur' for writer, state.healthy (sain), state.quiet (calme), the kept English terms (run, retry/nouvel essai, backfill, landed, hook, sink, buffer, tenant, warehouse, payload, slot), error.*, drawer.err.* and the short chips (graph.retry, trigger.retry, run.log.exit). Tokens page (2026-12 fix wave): 'renouveler' for rotate (not 'faire tourner'), 'chevauchement' for the grace overlap, 'réplica' for a pod, and the long option tokens.grace.0. MCP tool line (2026-12, mcptool.*): nine messages written by a model and not yet read by a native speaker; 'listed' and the reasons a tool is not listed are the wording to confirm.",
+  "_review": "full-file pass by a model acting as a native-level reviewer (not a human native speaker); a human French speaker is still wanted on: 'mis en dead letter' for the gateway's buried batches (streams.health.*, deadletter.metric), 'étape' for step vs 'phase' for the SDK's stages, 'lot' for batch, 'producteur' for writer, state.healthy (sain), state.quiet (calme), the kept English terms (run, retry/nouvel essai, backfill, landed, hook, sink, buffer, tenant, warehouse, payload, slot), error.*, drawer.err.* and the short chips (graph.retry, trigger.retry, run.log.exit). Tokens page (2026-12 fix wave): 'renouveler' for rotate (not 'faire tourner'), 'chevauchement' for the grace overlap, 'réplica' for a pod, and the long option tokens.grace.0. MCP tool line (2026-12, mcptool.* and endpoint.try.err.key_refused): eleven messages written by a model and not yet read by a native speaker; 'listed' and the reasons a tool is not listed are the wording to confirm.",
   "app.not_found": "Introuvable.",
   "auto.adjusted_at": "l'horloge à lire à la place de now()",
   "auto.date": "le jour UTC de adjusted_at — la partition",
@@ -273,6 +273,7 @@
   "endpoint.try.cache.miss": "La requête est allée au warehouse, et la réponse a été mise en cache.",
   "endpoint.try.default": "par défaut",
   "endpoint.try.empty": "La réponse apparaît ici.",
+  "endpoint.try.err.key_refused": "L'API a refusé l'identifiant propre au moteur : elle n'a pas encore récupéré la liste des clés, ou son jeton interne n'est pas celui de ce moteur.",
   "endpoint.try.err.not_answer": "L'API a répondu quelque chose qui n'est pas une réponse d'endpoint.",
   "endpoint.try.err.not_configured": "Cette console n'a pas d'adresse pour cette API.",
   "endpoint.try.err.too_large": "L'API a répondu plus que ce que la console affiche ; appelez-la directement.",
@@ -610,6 +611,7 @@
   "mcptool.reason.mcp_off": "Cette installation ne sert pas MCP : un administrateur doit l'activer.",
   "mcptool.reason.group_off": "Le groupe {group} est désactivé dans le mcp.yml de cette installation.",
   "mcptool.reason.not_callable": "Le moteur n'a pas d'adresse pour le service qui est derrière (BREVIS_ENDPOINTS_URLS pour une API, BREVIS_GATEWAY_URLS pour un gateway).",
+  "mcptool.reason.tenant_unset": "Il lit en tant que tenant de sa clé, et le moteur appelle avec son propre identifiant, sans tenant défini pour celui-ci (BREVIS_ENDPOINTS_TENANT).",
   "mcptool.reason.name_taken": "Un autre outil porte déjà ce nom.",
   "mcptool.reason.name_too_long": "Le nom dépasse 64 caractères.",
   "mcptool.reason.refused": "Le moteur l'a refusé :",

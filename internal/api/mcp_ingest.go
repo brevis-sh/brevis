@@ -126,6 +126,9 @@ type sendView struct {
 	// the same events again after it is safe on a stream with an identity.
 	RetryAfterSeconds int    `json:"retryAfterSeconds,omitempty"`
 	Error             string `json:"error,omitempty"`
+	// Code is "engine_key_refused" when the gateway turned the engine's key
+	// away: the installation's fault, not the caller's.
+	Code string `json:"code,omitempty"`
 }
 
 // streamSend posts events to a published stream, as any producer does, with
@@ -182,7 +185,8 @@ func (u *UI) streamSend(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, sendView{Status: got.Status, Accepted: got.Accepted, Rejected: got.Rejected,
-		Archived: got.Archived, RetryAfterSeconds: got.RetryAfter, Error: got.Error})
+		Archived: got.Archived, RetryAfterSeconds: got.RetryAfter, Error: got.Error,
+		Code: u.engineKeyRefused(syncKindGate, gateway, got.Status)})
 }
 
 // mcpIngestTools is one tool per stream that asked to be one. Read at every

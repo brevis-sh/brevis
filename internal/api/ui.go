@@ -192,7 +192,13 @@ type UI struct {
 	callsProtected bool
 	// sends posts events to a gateway, for the streams that are MCP tools.
 	sends IngestSender
-	log   *slog.Logger
+	// engineCalls says which services are called with the engine's own
+	// credential (engine_credential.go).
+	engineCalls EngineCalls
+	// refusedKeys is the services that last answered the engine's key with
+	// a 401, already said in the log.
+	refusedKeys sync.Map
+	log         *slog.Logger
 
 	// preview asks `brevis-sql serve` for a destination's first rows. Nil
 	// when no service is configured, and then the tab does not exist.

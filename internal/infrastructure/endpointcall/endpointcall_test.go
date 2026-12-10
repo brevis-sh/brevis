@@ -175,3 +175,37 @@ func TestARedirectIsNotFollowed(t *testing.T) {
 		t.Errorf("followed=%v status=%d", followed, a.Status)
 	}
 }
+
+// WITH NO KEY GIVEN, EACH API GETS THE ENGINE'S OWN CREDENTIAL FOR IT: a key
+// derived per API, so nobody mints one and copies it into the engine. A key
+// that was given still wins: an API that does not take its key list from
+// this engine is reached with it.
+func TestTheKeyIsDerivedPerAPIUnlessOneWasGiven(t *testing.T) {
+	var got string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = r.Header.Get("Authorization")
+		_, _ = w.Write([]byte(`{"data":[]}`))
+	}))
+	defer srv.Close()
+	derive := func(api string) string { return "derived-for-" + api }
+
+	c, err := New("one="+srv.URL+",two="+srv.URL, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c = c.WithDerivedKeys(derive)
+	if !c.Derived() {
+		t.Fatal("a client with no key and a derivation does not say it derives")
+	}
+	for _, api := range []string{"one", "two"} {
+		if _, err := c.Call(context.Background(), api, "/v1/x", nil); err != nil || got != "Bearer derived-for-"+api {
+			t.Errorf("%s was sent %q (%v); want its own derived key", api, got, err)
+		}
+	}
+
+	given, _ := New("one="+srv.URL, "a-key-somebody-set")
+	given = given.WithDerivedKeys(derive)
+	if _, err := given.Call(context.Background(), "one", "/v1/x", nil); err != nil || got != "Bearer a-key-somebody-set" || given.Derived() {
+		t.Errorf("with a key given the API was sent %q (%v); the given key wins", got, err)
+	}
+}

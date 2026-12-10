@@ -599,6 +599,10 @@ paths:
                   columns: {type: array, items: {type: string}}
                   rows: {type: array, items: {type: array, items: {type: string}}}
                   error: {type: string}
+                  code:
+                    type: string
+                    enum: [engine_key_refused]
+                    description: "Present when the API answered 401: it refused the engine's credential, not the caller's."
         "400": {$ref: "#/components/responses/Error"}
         "403": {$ref: "#/components/responses/Error"}
         "404": {$ref: "#/components/responses/Error"}
@@ -725,7 +729,8 @@ paths:
       summary: "Send events to a gateway stream"
       description: >-
         Posts events to the stream as any producer does, with the engine's
-        key (BREVIS_GATEWAY_KEY) and at the address the operator listed
+        key (its own, derived from BREVIS_INTERNAL_TOKEN, or
+        BREVIS_GATEWAY_KEY when set) and at the address the operator listed
         (BREVIS_GATEWAY_URLS). Only a stream whose gateway file has an `mcp:`
         block is reached; any other answers 404. It is the route behind the
         MCP tools of the `ingest` group. The answer is a 200 carrying the
@@ -756,6 +761,10 @@ paths:
                   archived: {type: integer}
                   retryAfterSeconds: {type: integer}
                   error: {type: string}
+                  code:
+                    type: string
+                    enum: [engine_key_refused]
+                    description: "Present when the gateway answered 401: it refused the engine's credential, not the caller's."
         "400": {$ref: "#/components/responses/Error"}
         "404": {$ref: "#/components/responses/Error"}
         "502": {$ref: "#/components/responses/Error"}
@@ -1083,10 +1092,12 @@ components:
         listed: {type: boolean}
         reason:
           type: string
-          enum: ["", mcp_off, group_off, not_callable, name_taken, name_too_long, refused]
+          enum: ["", mcp_off, group_off, not_callable, tenant_unset, name_taken, name_too_long, refused]
           description: >-
             Empty when listed. `mcp_off`: this engine has no mcp.yml. `group_off`: mcp.yml keeps the group off.
-            `not_callable`: the engine has no address for the API or the gateway. `name_taken`: another tool has the
+            `not_callable`: the engine has no address for the API or the gateway. `tenant_unset`: the endpoint reads as
+            its key's tenant and the engine calls with its own credential, with no tenant named
+            (BREVIS_ENDPOINTS_TENANT). `name_taken`: another tool has the
             name. `name_too_long`: the name is over 64 characters. `refused`: the tool is malformed; see `detail`.
         detail: {type: string}
     Error:

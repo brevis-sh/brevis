@@ -442,3 +442,48 @@ func TestLoadRefusesAnInternalTokenWithSurroundingWhitespace(t *testing.T) {
 		}
 	}
 }
+
+// THE ENGINE DERIVES ITS OWN KEY ONLY WHERE NOBODY SET ONE, and the tenant it
+// reads as is named for that derived key alone: a key somebody set already
+// belongs to a tenant, and without the internal token there is nothing to
+// derive from. Each mistake is refused at start, by name.
+func TestLoadReadsTheEnginesCallCredentialSettings(t *testing.T) {
+	t.Setenv("BREVIS_DATABASE_URL", "postgres://u:p@localhost:5432/db")
+	root := strings.Repeat("k", 40)
+	for name, c := range map[string]struct {
+		internal, urls, key, tenant, gwURLs, gwKey string
+		endpoints, gateways                        bool
+		refused                                    string
+	}{
+		"derived, a tenant named":      {internal: root, urls: "a=http://a", tenant: "acme", endpoints: true},
+		"derived, no tenant":           {internal: root, urls: "a=http://a", gwURLs: "g=http://g", endpoints: true, gateways: true},
+		"a key set wins":               {internal: root, urls: "a=http://a", key: "k1", gwURLs: "g=http://g", gwKey: "k2"},
+		"no service to call":           {internal: root},
+		"no internal token":            {urls: "a=http://a", gwURLs: "g=http://g"},
+		"a tenant and a key":           {internal: root, urls: "a=http://a", key: "k1", tenant: "acme", refused: "BREVIS_ENDPOINTS_KEY"},
+		"a tenant and no root":         {urls: "a=http://a", tenant: "acme", refused: "BREVIS_INTERNAL_TOKEN"},
+		"a tenant that is not an id":   {internal: root, urls: "a=http://a", tenant: "acme corp", refused: "not a tenant id"},
+		"a tenant that starts with _.": {internal: root, urls: "a=http://a", tenant: "_acme", refused: "not a tenant id"},
+	} {
+		t.Setenv("BREVIS_INTERNAL_TOKEN", c.internal)
+		t.Setenv("BREVIS_ENDPOINTS_URLS", c.urls)
+		t.Setenv("BREVIS_ENDPOINTS_KEY", c.key)
+		t.Setenv("BREVIS_ENDPOINTS_TENANT", c.tenant)
+		t.Setenv("BREVIS_GATEWAY_URLS", c.gwURLs)
+		t.Setenv("BREVIS_GATEWAY_KEY", c.gwKey)
+		cfg, err := Load()
+		if c.refused != "" {
+			if err == nil || !strings.Contains(err.Error(), c.refused) {
+				t.Errorf("%s: err = %v; want it refused, naming %q", name, err, c.refused)
+			}
+			continue
+		}
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		if cfg.DerivesEndpointsKey() != c.endpoints || cfg.DerivesGatewayKey() != c.gateways || cfg.EndpointsTenant != c.tenant {
+			t.Errorf("%s: derives endpoints %v, gateways %v, tenant %q", name, cfg.DerivesEndpointsKey(), cfg.DerivesGatewayKey(), cfg.EndpointsTenant)
+		}
+	}
+}

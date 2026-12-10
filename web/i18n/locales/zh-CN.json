@@ -1,5 +1,5 @@
 {
-  "_review": "full-file pass by a model acting as a native-level reviewer (not a human native speaker). Glossary-pinned product nouns stay in Latin as one family (workflow, endpoint, gateway, slot, dead letter, sink, landed, pipeline, key, shell, payload); stream is 数据流, buffer 缓冲区, manifest 清单, hook 钩子, worker 工作线程, schedule 调度, topic 主题, schema 表结构, TTL for time to live. A human native speaker is still wanted for: state.degraded (降级), state.quiet (无流量), state.stale (过期), the lower-bound wording 实际值不低于所示数字 (metrics.dropped, metrics.partial, streams.health.replicas_partial), the summary.* fragments (the server joins them with ASCII commas and spaces, so they read as notes), and whether mainland teams prefer 工作流 and 端点 over the Latin words. Tokens page (2026-12 fix wave): 令牌 for token, 吊销 for revoke, 轮换 for rotate, 重叠期/重叠时长 for the grace overlap, 副本 for a replica. MCP tool line (2026-12, mcptool.*): nine messages written by a model and not yet read by a native speaker; 'listed' and the reasons a tool is not listed are the wording to confirm.",
+  "_review": "full-file pass by a model acting as a native-level reviewer (not a human native speaker). Glossary-pinned product nouns stay in Latin as one family (workflow, endpoint, gateway, slot, dead letter, sink, landed, pipeline, key, shell, payload); stream is 数据流, buffer 缓冲区, manifest 清单, hook 钩子, worker 工作线程, schedule 调度, topic 主题, schema 表结构, TTL for time to live. A human native speaker is still wanted for: state.degraded (降级), state.quiet (无流量), state.stale (过期), the lower-bound wording 实际值不低于所示数字 (metrics.dropped, metrics.partial, streams.health.replicas_partial), the summary.* fragments (the server joins them with ASCII commas and spaces, so they read as notes), and whether mainland teams prefer 工作流 and 端点 over the Latin words. Tokens page (2026-12 fix wave): 令牌 for token, 吊销 for revoke, 轮换 for rotate, 重叠期/重叠时长 for the grace overlap, 副本 for a replica. MCP tool line (2026-12, mcptool.* and endpoint.try.err.key_refused): eleven messages written by a model and not yet read by a native speaker; 'listed' and the reasons a tool is not listed are the wording to confirm.",
   "app.not_found": "未找到。",
   "auto.adjusted_at": "用于替代 now() 的时钟",
   "auto.date": "adjusted_at 的 UTC 日期（分区）",
@@ -273,6 +273,7 @@
   "endpoint.try.cache.miss": "已访问数据仓库，响应已存入缓存。",
   "endpoint.try.default": "默认",
   "endpoint.try.empty": "响应会显示在这里。",
+  "endpoint.try.err.key_refused": "API 拒绝了引擎自己的凭据：它尚未获取 key 列表，或其内部令牌不是此引擎的。",
   "endpoint.try.err.not_answer": "API 的响应不是 endpoint 的响应。",
   "endpoint.try.err.not_configured": "此控制台没有该 API 的地址。",
   "endpoint.try.err.too_large": "API 的响应超出控制台可显示的范围；请直接调用它。",
@@ -610,6 +611,7 @@
   "mcptool.reason.mcp_off": "此安装未提供 MCP：需要管理员开启。",
   "mcptool.reason.group_off": "此安装的 mcp.yml 中 {group} 组已关闭。",
   "mcptool.reason.not_callable": "引擎没有其背后服务的地址（API 用 BREVIS_ENDPOINTS_URLS，gateway 用 BREVIS_GATEWAY_URLS）。",
+  "mcptool.reason.tenant_unset": "它以其 key 的租户身份读取，而引擎用自己的凭据调用，且没有为该凭据指定租户（BREVIS_ENDPOINTS_TENANT）。",
   "mcptool.reason.name_taken": "已有其他工具使用此名称。",
   "mcptool.reason.name_too_long": "名称超过 64 个字符。",
   "mcptool.reason.refused": "引擎拒绝了它：",

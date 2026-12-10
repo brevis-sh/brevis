@@ -32,6 +32,11 @@ describe("McpToolLine", () => {
     expect(line()).toContain("[mcptool.reason.group_off]");
   });
 
+  it("says an endpoint that reads its key's tenant has no tenant named for the engine", () => {
+    renderApp(<McpToolLine mcp={{ ...base, listed: false, reason: "tenant_unset" }} />);
+    expect(line()).toContain("[mcptool.reason.tenant_unset]");
+  });
+
   it("reads a reason this console does not know as a refusal, not as a missing message", () => {
     renderApp(<McpToolLine mcp={{ ...base, listed: false, reason: "something_new" }} />);
     expect(line()).toContain("[mcptool.reason.refused]");

@@ -47,7 +47,31 @@ var (
 type Client struct {
 	urls map[string]*url.URL
 	key  string
-	http *http.Client
+	// derive, when set and key is empty, is the key for one service: the
+	// engine's own credential for it, which nobody copied anywhere.
+	derive func(gateway string) string
+	http   *http.Client
+}
+
+// WithDerivedKeys makes the client present derive(<name>) to each service
+// when no key was given. A key given (BREVIS_GATEWAY_KEY) wins: it is how a
+// service that does not take its key list from this engine is still reached.
+func (c *Client) WithDerivedKeys(derive func(gateway string) string) *Client {
+	if c != nil && c.key == "" {
+		c.derive = derive
+	}
+	return c
+}
+
+// Derived says whether the client presents the engine's own credential.
+func (c *Client) Derived() bool { return c != nil && c.derive != nil }
+
+// keyFor is the bearer for one service; "" sends none.
+func (c *Client) keyFor(name string) string {
+	if c.derive != nil {
+		return c.derive(name)
+	}
+	return c.key
 }
 
 // New reads BREVIS_GATEWAY_URLS (`gateway=url` pairs, by comma or line) and
@@ -147,8 +171,8 @@ func (c *Client) Send(ctx context.Context, gateway, path, format string, events 
 		return Answer{}, ErrUnbuilt
 	}
 	req.Header.Set("Content-Type", contentType)
-	if c.key != "" {
-		req.Header.Set("Authorization", "Bearer "+c.key)
+	if key := c.keyFor(gateway); key != "" {
+		req.Header.Set("Authorization", "Bearer "+key)
 	}
 	resp, err := c.http.Do(req)
 	if err != nil {

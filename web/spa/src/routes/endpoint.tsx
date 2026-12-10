@@ -62,6 +62,8 @@ type Answer = {
   columns: string[];
   rows: string[][];
   error: string;
+  // "engine_key_refused": the API's 401 was to the engine's own credential, not to the reader.
+  code?: string;
 };
 
 // Before the first answer the page draws the last endpoint it showed (or this typical one) through the same
@@ -398,6 +400,7 @@ function AnswerView({ a }: { a: Answer }) {
       </div>
       {cache && <p className="mb-2 text-[0.72rem] text-muted">{cache}</p>}
       {a.received > a.rows.length && <p className="mb-2 text-[0.72rem] text-muted">{t("endpoint.try.part", { shown: a.rows.length, n: a.received })}</p>}
+      {a.code === "engine_key_refused" && <p className="mb-2 text-[0.78rem] text-state-failed">{t("endpoint.try.err.key_refused")}</p>}
       {a.error ? (
         <p className={answerBox}>{a.error}</p>
       ) : a.rows.length === 0 ? (

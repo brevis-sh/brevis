@@ -1,5 +1,5 @@
 {
-  "_review": "full-file pass by a model acting as a native-level reviewer (not a human native speaker); a Latin-American speaker should still confirm the term choices that are a judgment call: 'enterrado' for the gateway's buried batches (streams.health.buried, delivering, delivery_failing, deadletter.metric), state.healthy (saludable), 'sin actividad' for state.quiet, 'Tiempo real' where other keys say stream (nav.streams, streams.title), 'Cargas por lotes', 'falla' (not 'fallo'), 'Reejecutar' (versus 'Volver a ejecutar'), 'Buffer' kept in Latin letters, and the tone of error.* and drawer.err.*. Tokens page (2026-12 fix wave): 'tokens de portador' kept for bearer tokens; 'superposición' is the one word for the grace overlap; 'obtener' is the one verb for a service fetching its tokens (tokens.stale, tokens.silent, tokens.unfetched). MCP tool line (2026-12, mcptool.*): nine messages written by a model and not yet read by a native speaker; 'listed' and the reasons a tool is not listed are the wording to confirm.",
+  "_review": "full-file pass by a model acting as a native-level reviewer (not a human native speaker); a Latin-American speaker should still confirm the term choices that are a judgment call: 'enterrado' for the gateway's buried batches (streams.health.buried, delivering, delivery_failing, deadletter.metric), state.healthy (saludable), 'sin actividad' for state.quiet, 'Tiempo real' where other keys say stream (nav.streams, streams.title), 'Cargas por lotes', 'falla' (not 'fallo'), 'Reejecutar' (versus 'Volver a ejecutar'), 'Buffer' kept in Latin letters, and the tone of error.* and drawer.err.*. Tokens page (2026-12 fix wave): 'tokens de portador' kept for bearer tokens; 'superposición' is the one word for the grace overlap; 'obtener' is the one verb for a service fetching its tokens (tokens.stale, tokens.silent, tokens.unfetched). MCP tool line (2026-12, mcptool.* and endpoint.try.err.key_refused): eleven messages written by a model and not yet read by a native speaker; 'listed' and the reasons a tool is not listed are the wording to confirm.",
   "app.not_found": "No encontrado.",
   "auto.adjusted_at": "el reloj a usar en lugar de now()",
   "auto.date": "día UTC de adjusted_at — la partición",
@@ -243,6 +243,7 @@
   "endpoint.try.cache.miss": "Fue al warehouse, y la respuesta quedó guardada en la caché.",
   "endpoint.try.default": "por defecto",
   "endpoint.try.empty": "La respuesta aparece aquí.",
+  "endpoint.try.err.key_refused": "La API rechazó la credencial propia del engine: todavía no ha obtenido la lista de claves, o su token interno no es el de este engine.",
   "endpoint.try.err.not_answer": "La API respondió algo que no es la respuesta de un endpoint.",
   "endpoint.try.err.not_configured": "Esta consola no tiene la dirección de esta API.",
   "endpoint.try.err.too_large": "La API respondió más de lo que muestra la consola; llámala directamente.",
@@ -541,6 +542,7 @@
   "mcptool.reason.mcp_off": "Esta instalación no sirve MCP: un administrador tiene que activarlo.",
   "mcptool.reason.group_off": "El grupo {group} está desactivado en el mcp.yml de esta instalación.",
   "mcptool.reason.not_callable": "El engine no tiene dirección para el servicio que hay detrás (BREVIS_ENDPOINTS_URLS para una API, BREVIS_GATEWAY_URLS para un gateway).",
+  "mcptool.reason.tenant_unset": "Lee como el tenant de su clave, y el engine llama con su propia credencial sin un tenant definido para ella (BREVIS_ENDPOINTS_TENANT).",
   "mcptool.reason.name_taken": "Otra herramienta ya tiene este nombre.",
   "mcptool.reason.name_too_long": "El nombre tiene más de 64 caracteres.",
   "mcptool.reason.refused": "El engine la rechazó:",

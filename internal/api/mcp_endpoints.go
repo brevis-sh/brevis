@@ -90,7 +90,7 @@ func (u *UI) mcpEndpointTools(ctx context.Context) []mcp.Tool {
 	}
 	var out []mcp.Tool
 	for _, e := range all {
-		if e.Endpoint.MCP == nil || !u.canRun(e.API) {
+		if e.Endpoint.MCP == nil || !u.canCall(e) {
 			continue
 		}
 		out = append(out, mcpEndpointTool(e.API, e.Name, e.Endpoint))

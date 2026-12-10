@@ -1,5 +1,5 @@
 {
-  "_review": "full-file pass by a model acting as a native-level reviewer (not a human native speaker); a human native speaker is still wanted for: state.degraded (деградация), state.quiet (затишье) and state.failing (падает, ops idiom kept for workflows, streams and chips alike), streams.health.* (отброшен for a batch Brevis gives up on), the Latin loanwords kept on purpose (stream, workflow, gateway, hook, endpoint, slot, merge, dead letter; Workflows/Endpoints are fixed by the glossary even in plural labels) and the inflection-free labels used for Latin nouns (Workflows: N). Terms: run = запуск, load = загрузка, batch load = пакетная загрузка, batch = батч, buffer = буфер, destination = назначение, source = источник, writer = записывающий, pipeline = пайплайн, concurrency = параллелизм, scrape = опрос, rerun = перезапуск. Tokens page (2026-12 fix wave): 'заменить' is the one verb for rotate (error.token_revoked said 'перевыпустить'), 'отозвать' for revoke, 'перекрытие' for the grace overlap, and the few/many forms of tokens.silent. MCP tool line (2026-12, mcptool.*): nine messages written by a model and not yet read by a native speaker; 'listed' and the reasons a tool is not listed are the wording to confirm.",
+  "_review": "full-file pass by a model acting as a native-level reviewer (not a human native speaker); a human native speaker is still wanted for: state.degraded (деградация), state.quiet (затишье) and state.failing (падает, ops idiom kept for workflows, streams and chips alike), streams.health.* (отброшен for a batch Brevis gives up on), the Latin loanwords kept on purpose (stream, workflow, gateway, hook, endpoint, slot, merge, dead letter; Workflows/Endpoints are fixed by the glossary even in plural labels) and the inflection-free labels used for Latin nouns (Workflows: N). Terms: run = запуск, load = загрузка, batch load = пакетная загрузка, batch = батч, buffer = буфер, destination = назначение, source = источник, writer = записывающий, pipeline = пайплайн, concurrency = параллелизм, scrape = опрос, rerun = перезапуск. Tokens page (2026-12 fix wave): 'заменить' is the one verb for rotate (error.token_revoked said 'перевыпустить'), 'отозвать' for revoke, 'перекрытие' for the grace overlap, and the few/many forms of tokens.silent. MCP tool line (2026-12, mcptool.* and endpoint.try.err.key_refused): eleven messages written by a model and not yet read by a native speaker; 'listed' and the reasons a tool is not listed are the wording to confirm.",
   "app.not_found": "Не найдено.",
   "auto.adjusted_at": "часы, которые читаются вместо now()",
   "auto.date": "день UTC из adjusted_at — партиция",
@@ -268,6 +268,7 @@
   "endpoint.try.cache.miss": "Обращение к хранилищу, ответ сохранён в кэше.",
   "endpoint.try.default": "по умолчанию",
   "endpoint.try.empty": "Ответ появится здесь.",
+  "endpoint.try.err.key_refused": "API отклонил собственные учётные данные движка: он ещё не получил список ключей, или его внутренний токен не от этого движка.",
   "endpoint.try.err.not_answer": "API ответил чем-то, что не является ответом endpoint.",
   "endpoint.try.err.not_configured": "В этой консоли нет адреса для этого API.",
   "endpoint.try.err.too_large": "API ответил больше, чем показывает консоль; вызовите его напрямую.",
@@ -606,6 +607,7 @@
   "mcptool.reason.mcp_off": "Эта установка не обслуживает MCP: его должен включить администратор.",
   "mcptool.reason.group_off": "Группа {group} выключена в mcp.yml этой установки.",
   "mcptool.reason.not_callable": "У движка нет адреса сервиса, который стоит за ним (BREVIS_ENDPOINTS_URLS для API, BREVIS_GATEWAY_URLS для gateway).",
+  "mcptool.reason.tenant_unset": "Он читает от имени тенанта своего ключа, а движок вызывает его с собственными учётными данными, для которых тенант не задан (BREVIS_ENDPOINTS_TENANT).",
   "mcptool.reason.name_taken": "Это имя уже занято другим инструментом.",
   "mcptool.reason.name_too_long": "Имя длиннее 64 символов.",
   "mcptool.reason.refused": "Движок отклонил его:",

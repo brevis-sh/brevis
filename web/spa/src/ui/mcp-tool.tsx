@@ -9,7 +9,7 @@ import { Icon } from "./icon";
 export type McpTool = { tool: string; group: string; listed: boolean; reason: string; detail: string };
 
 // The reasons the catalog can say; one a newer engine adds reads as a refusal.
-const REASONS = ["mcp_off", "group_off", "not_callable", "name_taken", "name_too_long", "refused"];
+const REASONS = ["mcp_off", "group_off", "not_callable", "tenant_unset", "name_taken", "name_too_long", "refused"];
 
 /** The line on the page: the tool's name and that it is listed, or why it is not. */
 export function McpToolLine({ mcp }: { mcp: McpTool | null }) {
