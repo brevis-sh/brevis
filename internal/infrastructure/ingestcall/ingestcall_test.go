@@ -134,3 +134,33 @@ func TestASendDoesNotFollowARedirect(t *testing.T) {
 		t.Errorf("answer %+v, %v; followed: %v", a, err, elsewhere)
 	}
 }
+
+// With no key given, each gateway gets the engine's own credential for it;
+// a key that was given still wins.
+func TestTheKeyIsDerivedPerGatewayUnlessOneWasGiven(t *testing.T) {
+	var got string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = r.Header.Get("Authorization")
+		w.WriteHeader(http.StatusAccepted)
+		_, _ = w.Write([]byte(`{"accepted":1}`))
+	}))
+	defer srv.Close()
+	derive := func(gateway string) string { return "derived-for-" + gateway }
+	event := []json.RawMessage{json.RawMessage(`{"a":1}`)}
+
+	c, err := ingestcall.New("edge="+srv.URL+",far="+srv.URL, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c = c.WithDerivedKeys(derive)
+	for _, gateway := range []string{"edge", "far"} {
+		if _, err := c.Send(context.Background(), gateway, "/v1/x", "json", event); err != nil || got != "Bearer derived-for-"+gateway {
+			t.Errorf("%s was sent %q (%v); want its own derived key", gateway, got, err)
+		}
+	}
+	given, _ := ingestcall.New("edge="+srv.URL, "a-key-somebody-set")
+	given = given.WithDerivedKeys(derive)
+	if _, err := given.Send(context.Background(), "edge", "/v1/x", "json", event); err != nil || got != "Bearer a-key-somebody-set" || given.Derived() {
+		t.Errorf("with a key given the gateway was sent %q (%v); the given key wins", got, err)
+	}
+}

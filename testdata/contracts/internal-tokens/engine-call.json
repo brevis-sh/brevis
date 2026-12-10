@@ -1,0 +1,10 @@
+{
+  "endpoints": {
+    "owner": "contract-api",
+    "credential": "602a953776aab1682954264d09c709f44d850502dfc0da015a6b598d4ac0fc69"
+  },
+  "gateway": {
+    "owner": "contract-gateway",
+    "credential": "4c46a6a9a3c19335d211121816e107fb31bfa25c09f714615dd54c7afc492e04"
+  }
+}

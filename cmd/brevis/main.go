@@ -1480,6 +1480,23 @@ func serve(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	// WITH NO KEY SET, THE ENGINE'S OWN: derived from BREVIS_INTERNAL_TOKEN
+	// per service, and handed to that service by the token sync it already
+	// runs. A key somebody set is a copy of an entry of the list this engine
+	// serves, and a copy drifts.
+	engineCalls := api.EngineCalls{Endpoints: cfg.DerivesEndpointsKey(), Gateways: cfg.DerivesGatewayKey(), EndpointsTenant: cfg.EndpointsTenant}
+	if engineCalls.Endpoints {
+		calls = calls.WithDerivedKeys(func(name string) string { return api.CallCredential(cfg.InternalToken, "endpoints", name) })
+		if cfg.EndpointsTenant == "" {
+			log.Info("the engine calls the SQL APIs with its own credential, and no tenant is named (BREVIS_ENDPOINTS_TENANT): only endpoints declared `tenant: none` are called")
+		} else {
+			log.Info("the engine calls the SQL APIs with its own credential", "tenant", cfg.EndpointsTenant)
+		}
+	}
+	if engineCalls.Gateways {
+		sends = sends.WithDerivedKeys(func(name string) string { return api.CallCredential(cfg.InternalToken, "gateway", name) })
+		log.Info("the engine sends to the gateways with its own credential")
+	}
 	// Refused at start for the same reason: see loadMCP.
 	mcpConfig, err := loadMCP(cfg)
 	if err != nil {
@@ -1510,6 +1527,7 @@ func serve(ctx context.Context) error {
 		// The API tokens of gateways and SQL APIs, minted from the console.
 		WithTokens(apiTokens).
 		WithInternalToken(cfg.InternalToken).
+		WithEngineCalls(engineCalls).
 		// How many workflows are failing, on the Runs section of every page;
 		// read at most every 15 s, since every page draws it.
 		WithFailing(api.CachedFailing(runsRepo, 15*time.Second, time.Now)).

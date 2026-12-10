@@ -73,3 +73,41 @@ func TestTheSyncSpeaksTheContractGoldens(t *testing.T) {
 		t.Errorf("not counted under the golden's id:\n%s", out)
 	}
 }
+
+// engineCall is the credential the engine presents to this service, as the
+// engine's own tests derive it (engine-call.json).
+func engineCall(t *testing.T, kind string) string {
+	t.Helper()
+	var calls map[string]struct{ Owner, Credential string }
+	if err := json.Unmarshal(golden(t, "engine-call.json"), &calls); err != nil {
+		t.Fatal(err)
+	}
+	return calls[kind].Credential
+}
+
+// THE ENGINE'S OWN ENTRY IS A KEY LIKE ANY OTHER: the engine calls this API
+// with a credential nobody minted, and hands its hash in the list it already
+// serves. The API needs no setting for it: the golden's credential
+// authenticates, as the golden's tenant, under the id "engine".
+func TestTheEnginesOwnEntryAuthenticates(t *testing.T) {
+	reply := golden(t, "reply-endpoints-engine.json")
+	eng := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write(reply)
+	}))
+	t.Cleanup(eng.Close)
+	s := consoleServer(t, eng.URL, "")
+	if rec := withKey(s, "/v1/clicks", engineCall(t, "endpoints")); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("before the first sync: %d", rec.Code)
+	}
+	syncOnce(t, s)
+	if rec := withKey(s, "/v1/clicks", engineCall(t, "endpoints")); rec.Code != http.StatusOK {
+		t.Fatalf("the engine's credential = %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := withKey(s, "/v1/clicks", engineCall(t, "gateway")); rec.Code != http.StatusUnauthorized {
+		t.Errorf("the engine's credential for a gateway opened this API: %d", rec.Code)
+	}
+	if out := metricsText(s); !strings.Contains(out, `brevis_token_requests_total{token="engine",outcome="ok"} 1`) {
+		t.Errorf("not counted under the id engine:\n%s", out)
+	}
+}

@@ -18,6 +18,10 @@ const (
 	// gateway (BREVIS_ENDPOINTS_URLS, BREVIS_GATEWAY_URLS), so it could not
 	// run the tool.
 	reasonNotCallable = "not_callable"
+	// reasonTenantUnset: the endpoint reads as its key's tenant, and the
+	// engine calls with its own credential with no tenant named for it
+	// (BREVIS_ENDPOINTS_TENANT).
+	reasonTenantUnset = "tenant_unset"
 )
 
 func mcpEndpointOrigin(api, name string) string   { return "endpoint:" + api + "/" + name }
@@ -52,6 +56,8 @@ func (u *UI) mcpEndpointStanding(ctx context.Context, e postgres.PublishedEndpoi
 		return &pages.MCPToolJSON{Tool: name, Group: group, Reason: reasonMCPOff}
 	case !u.canRun(e.API):
 		return &pages.MCPToolJSON{Tool: name, Group: group, Reason: reasonNotCallable}
+	case !u.canCall(e):
+		return &pages.MCPToolJSON{Tool: name, Group: group, Reason: reasonTenantUnset}
 	}
 	return u.mcpStanding(ctx, name, mcp.GroupEndpoints, mcpEndpointOrigin(e.API, e.Name))
 }
