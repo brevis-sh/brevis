@@ -57,10 +57,29 @@ func waitForStatus(t *testing.T, repo *postgres.RunRepo, id uuid.UUID, want dom.
 	}
 }
 
+// queueEmpty waits for the queue to empty.
+//
+// The dispatcher writes a run's end and THEN removes its item, in two
+// statements. A test gets here on seeing the status, so the item may still be
+// on its way out: one slow commit between the two is enough, and a fixed
+// sleep before asking only bets on how slow. An item that never leaves still
+// fails, after the deadline.
 func queueEmpty(t *testing.T, q *queue.Queue) {
 	t.Helper()
-	if pending, claimed, _ := q.Size(context.Background()); pending+claimed != 0 {
-		t.Errorf("%d item(s) left in the queue", pending+claimed)
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		pending, claimed, err := q.Size(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if pending+claimed == 0 {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Errorf("%d item(s) left in the queue", pending+claimed)
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }
 
