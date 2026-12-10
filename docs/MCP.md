@@ -323,6 +323,34 @@ streams:
   event is in the engine's audit line (`mcp call`, with the tool), not in
   the row.
 
+## Is it a tool? Where an endpoint or a stream stands
+
+An `mcp:` block is a request. Whether the tool exists is decided by the engine
+that serves it, and it says so where the endpoint or the stream is read: the
+console's page for it, and the `mcp` object of `get_endpoint` and `get_stream`
+(`GET /api/endpoints/{api}/{name}`, `GET /api/ingest/streams/{gateway}/{path}`):
+
+```json
+"mcp": {"tool": "endpoint_crm_find_customer", "group": "endpoints", "listed": true, "reason": "", "detail": ""}
+```
+
+`listed` is whether `tools/list` carries the tool for a token that has `group`
+among its scopes. `mcp` is `null` for an endpoint or a stream with no `mcp:`
+block. When it asked and is not listed, `reason` is one of:
+
+| reason | what it means | what to do |
+|---|---|---|
+| `mcp_off` | this engine has no `mcp.yml` | set `BREVIS_MCP_FILE` |
+| `group_off` | `mcp.yml` keeps `endpoints` (or `ingest`) off | turn the group on |
+| `not_callable` | the engine has no address for the API or the gateway | name it in `BREVIS_ENDPOINTS_URLS` or `BREVIS_GATEWAY_URLS` |
+| `name_taken` | another tool already has the name: two endpoints that normalize to the same `endpoint_<api>_<name>` | rename one |
+| `name_too_long` | the tool's name is over 64 characters | shorten the API's or the endpoint's name |
+| `refused` | the tool is malformed (a schema keyword the engine does not enforce); `detail` carries the engine's words | fix what `detail` names |
+
+It is the answer of the registry behind `tools/list`, so a page never says
+"listed" of a tool the list leaves out. The engine still logs
+`mcp: a tool was left out of the list`, once per tool.
+
 ## SQL
 
 The four `sql` tools are the doors of the console's SQL screen. **The engine

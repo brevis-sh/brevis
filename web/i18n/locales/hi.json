@@ -1,5 +1,5 @@
 {
-  "_review": "full-file pass by a model acting as a native-level reviewer (not a human native speaker); a human native speaker is still wanted for: the Latin/Devanagari balance (destination, run, step, stage, stream, batch, buffer, retry, Time to live, cache stay Latin as engineers say them; लोड, शेड्यूल, टेबल, क्वेरी, कतार are Devanagari), state.degraded (गड़बड़) and state.quiet (शांत) as status words, अस्वीकार vs अस्वीकृत for refused vs rejected, streams.health.* त्याग दिया गया for a batch given up, metrics.m.rate_limited (Rate limit से रोके गए) and the fragment keys that sit beside a value (calendar.since, run.wait.held_by, streams.page.from/to, loads.lead.*). Tokens page (2026-12 fix wave): revoke is निरस्त (it was रद्द, the same word as Cancel on the same dialog) and rotate is रोटेट (it was बदलें beside रोटेट in the error), event.token.* included; ओवरलैप for the grace overlap; replica stays Latin as in streams.health.",
+  "_review": "full-file pass by a model acting as a native-level reviewer (not a human native speaker); a human native speaker is still wanted for: the Latin/Devanagari balance (destination, run, step, stage, stream, batch, buffer, retry, Time to live, cache stay Latin as engineers say them; लोड, शेड्यूल, टेबल, क्वेरी, कतार are Devanagari), state.degraded (गड़बड़) and state.quiet (शांत) as status words, अस्वीकार vs अस्वीकृत for refused vs rejected, streams.health.* त्याग दिया गया for a batch given up, metrics.m.rate_limited (Rate limit से रोके गए) and the fragment keys that sit beside a value (calendar.since, run.wait.held_by, streams.page.from/to, loads.lead.*). Tokens page (2026-12 fix wave): revoke is निरस्त (it was रद्द, the same word as Cancel on the same dialog) and rotate is रोटेट (it was बदलें beside रोटेट in the error), event.token.* included; ओवरलैप for the grace overlap; replica stays Latin as in streams.health. MCP tool line (2026-12, mcptool.*): nine messages written by a model and not yet read by a native speaker; 'listed' and the reasons a tool is not listed are the wording to confirm.",
   "app.not_found": "नहीं मिला।",
   "auto.adjusted_at": "now() की जगह पढ़ी जाने वाली घड़ी",
   "auto.date": "adjusted_at का UTC दिन — पार्टिशन",
@@ -604,6 +604,15 @@
   "metrics.unreachable.never": "अभी तक जवाब नहीं दिया",
   "metrics.waiting": "पहली रीडिंग की प्रतीक्षा",
   "metrics.waiting.text": "दर के लिए दो रीडिंग चाहिए। पहली केवल शुरुआती बिंदु है; संख्याएँ कुछ सेकंड में दिखेंगी।",
+  "mcptool.label": "MCP टूल",
+  "mcptool.listed": "{group} स्कोप वाले MCP टोकन के लिए सूचीबद्ध।",
+  "mcptool.unlisted": "किसी भी टोकन के लिए सूचीबद्ध नहीं।",
+  "mcptool.reason.mcp_off": "यह इंस्टॉलेशन MCP नहीं देता: किसी एडमिनिस्ट्रेटर को इसे चालू करना होगा।",
+  "mcptool.reason.group_off": "इस इंस्टॉलेशन की mcp.yml में {group} समूह बंद है।",
+  "mcptool.reason.not_callable": "इंजन के पास इसके पीछे की सेवा का पता नहीं है (API के लिए BREVIS_ENDPOINTS_URLS, gateway के लिए BREVIS_GATEWAY_URLS)।",
+  "mcptool.reason.name_taken": "यह नाम पहले से किसी और टूल का है।",
+  "mcptool.reason.name_too_long": "नाम 64 वर्णों से लंबा है।",
+  "mcptool.reason.refused": "इंजन ने इसे अस्वीकार किया:",
   "nav.catalog": "कैटलॉग",
   "nav.catalog.attention": {
     "one": "{count} destination को ध्यान चाहिए",

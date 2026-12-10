@@ -1,5 +1,5 @@
 {
-  "_review": "full-file pass by a model acting as a native-level reviewer (not a human native speaker). Product nouns pinned by the glossary stay in Latin as one family (workflow, endpoint, gateway, slot, dead letter, sink, landed); stream, buffer, manifest, hook, backfill and legacy are in katakana. A human native speaker is still wanted for: state.degraded (性能低下), state.quiet (受信なし), state.stale (古い) and state.on_time (予定どおり) as status words; the \"実際の値はこれ以上です\" wording for a lower bound (metrics.dropped, metrics.partial, streams.health.replicas_partial); the summary.* fragments, which the server joins with ASCII commas and a final period, so they read as plain-form notes rather than finished sentences; and whether engineers prefer ワークフロー and エンドポイント over the Latin words. Tokens page (2026-12 fix wave): 猶予期間 is the one term for the grace period (replacing 重複期間), 失効 for revoke, ローテーション for rotate, 未使用 for a token never used, and 台 as the counter for replicas.",
+  "_review": "full-file pass by a model acting as a native-level reviewer (not a human native speaker). Product nouns pinned by the glossary stay in Latin as one family (workflow, endpoint, gateway, slot, dead letter, sink, landed); stream, buffer, manifest, hook, backfill and legacy are in katakana. A human native speaker is still wanted for: state.degraded (性能低下), state.quiet (受信なし), state.stale (古い) and state.on_time (予定どおり) as status words; the \"実際の値はこれ以上です\" wording for a lower bound (metrics.dropped, metrics.partial, streams.health.replicas_partial); the summary.* fragments, which the server joins with ASCII commas and a final period, so they read as plain-form notes rather than finished sentences; and whether engineers prefer ワークフロー and エンドポイント over the Latin words. Tokens page (2026-12 fix wave): 猶予期間 is the one term for the grace period (replacing 重複期間), 失効 for revoke, ローテーション for rotate, 未使用 for a token never used, and 台 as the counter for replicas. MCP tool line (2026-12, mcptool.*): nine messages written by a model and not yet read by a native speaker; 'listed' and the reasons a tool is not listed are the wording to confirm.",
   "app.not_found": "見つかりません。",
   "auto.adjusted_at": "now() の代わりに読む時計",
   "auto.date": "adjusted_atのUTC日付（パーティション）",
@@ -604,6 +604,15 @@
   "metrics.unreachable.never": "まだ応答がありません",
   "metrics.waiting": "最初のスクレイプを待っています",
   "metrics.waiting.text": "レートの算出には2回のスクレイプが必要です。1回目は起点にすぎず、数値は数秒で表示されます。",
+  "mcptool.label": "MCP ツール",
+  "mcptool.listed": "{group} スコープを持つ MCP トークンに表示されます。",
+  "mcptool.unlisted": "どのトークンにも表示されません。",
+  "mcptool.reason.mcp_off": "この環境は MCP を提供していません。管理者が有効にする必要があります。",
+  "mcptool.reason.group_off": "この環境の mcp.yml で {group} グループが無効です。",
+  "mcptool.reason.not_callable": "エンジンに、背後のサービスのアドレスがありません（API は BREVIS_ENDPOINTS_URLS、gateway は BREVIS_GATEWAY_URLS）。",
+  "mcptool.reason.name_taken": "同じ名前のツールがすでにあります。",
+  "mcptool.reason.name_too_long": "名前が 64 文字を超えています。",
+  "mcptool.reason.refused": "エンジンが拒否しました:",
   "nav.catalog": "カタログ",
   "nav.catalog.attention": {
     "one": "要確認の宛先{count}件",

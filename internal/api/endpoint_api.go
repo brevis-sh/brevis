@@ -104,6 +104,9 @@ type endpointDetailView struct {
 	Form     []formFieldView `json:"form"`
 	CurlHead string          `json:"curlHead"`
 	CurlBase string          `json:"curlBase"`
+	// MCP is where the endpoint stands as a tool of /mcp; null when it did
+	// not ask to be one (no `mcp:` block).
+	MCP *pages.MCPToolJSON `json:"mcp"`
 }
 
 // epAccepts is what a parameter accepts: the values it lists, or a sentence for the app to say.
@@ -188,6 +191,7 @@ func (u *UI) apiEndpoint(w http.ResponseWriter, r *http.Request) {
 		ParamCount: len(v.Row.Params), Required: len(v.Row.Required), Form: []formFieldView{},
 		Limits:   limitsView{Timeout: pages.DurationCat(v.Limits.Timeout), MaxRows: v.Limits.MaxRows, MaxBytes: v.Limits.MaxBytesBilled},
 		CurlHead: pages.CurlHead, CurlBase: v.CurlBase(), CanRun: u.canRun(e.API),
+		MCP: u.mcpEndpointStanding(r.Context(), e),
 	}
 	if l := v.StaleLine(); l != nil {
 		s := &staleView{Target: l.Target}

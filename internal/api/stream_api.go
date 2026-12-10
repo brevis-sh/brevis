@@ -39,6 +39,7 @@ func (u *UI) streamAPI(w http.ResponseWriter, r *http.Request) {
 		v.Live = &h
 	}
 	v.SQL = s.Sink.URI != "" && u.dataTools(s.Sink.URI)
+	v.MCP = u.mcpStreamStanding(r.Context(), s.Gateway, s.Path)
 	if u.endpoints != nil && s.Sink.URI != "" {
 		readers, err := u.endpoints.Reading(r.Context(), s.Sink.URI)
 		if err != nil {

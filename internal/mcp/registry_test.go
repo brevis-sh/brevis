@@ -234,6 +234,56 @@ func TestRegistryDropsABadDynamicToolAndKeepsTheRest(t *testing.T) {
 	}
 }
 
+// WHY A TOOL MADE FROM DATA IS OR IS NOT LISTED, said by the registry that
+// decides it, per origin (the endpoint or stream the tool came from). Whoever
+// publishes one reads this on its page instead of a line in the engine's log.
+func TestRegistrySaysWhereEachDynamicToolStands(t *testing.T) {
+	r := mcp.NewRegistry(registryConfig(t, "workflows", "endpoints"), echo(new([]string)), quiet())
+	if err := r.Add(tool("list_workflows", mcp.GroupWorkflows)); err != nil {
+		t.Fatal(err)
+	}
+	from := func(origin string, t mcp.Tool) mcp.Tool { t.Origin = origin; return t }
+	unbound := tool("endpoint_unbound", mcp.GroupEndpoints)
+	unbound.Route.Query = nil
+	r.AddDynamic(func(context.Context) []mcp.Tool {
+		return []mcp.Tool{
+			from("endpoint:crm/revenue", tool("endpoint_crm_revenue", mcp.GroupEndpoints)),
+			from("endpoint:crm/Revenue", tool("endpoint_crm_revenue", mcp.GroupEndpoints)),
+			from("endpoint:crm/workflows", tool("list_workflows", mcp.GroupEndpoints)),
+			from("endpoint:crm/long", tool("endpoint_crm_"+strings.Repeat("x", 60), mcp.GroupEndpoints)),
+			from("endpoint:crm/unbound", unbound),
+			from("stream:events/orders", tool("ingest_events_orders", mcp.GroupIngest)),
+			tool("endpoint_without_origin", mcp.GroupEndpoints),
+		}
+	})
+	got := r.Standings(context.Background())
+	want := map[string]mcp.Standing{
+		"endpoint:crm/revenue":   {Tool: "endpoint_crm_revenue", Listed: true},
+		"endpoint:crm/Revenue":   {Tool: "endpoint_crm_revenue", Reason: mcp.ReasonNameTaken},
+		"endpoint:crm/workflows": {Tool: "list_workflows", Reason: mcp.ReasonNameTaken},
+		"endpoint:crm/long":      {Tool: "endpoint_crm_" + strings.Repeat("x", 60), Reason: mcp.ReasonNameTooLong},
+		"endpoint:crm/unbound":   {Tool: "endpoint_unbound", Reason: mcp.ReasonRefused},
+		"stream:events/orders":   {Tool: "ingest_events_orders", Reason: mcp.ReasonGroupOff},
+	}
+	if len(got) != len(want) {
+		t.Errorf("%d standings, want %d (a tool with no origin has none): %+v", len(got), len(want), got)
+	}
+	for origin, w := range want {
+		g := got[origin]
+		if g.Tool != w.Tool || g.Listed != w.Listed || g.Reason != w.Reason {
+			t.Errorf("%s = %+v, want %+v", origin, g, w)
+		}
+		if (g.Detail != "") != (w.Reason == mcp.ReasonRefused) {
+			t.Errorf("%s: detail %q; only a refusal carries the registry's own words", origin, g.Detail)
+		}
+	}
+	// What it says is what tools/list does.
+	p := mcp.Principal{Scopes: []string{"endpoints", "ingest"}}
+	if listed := names(r.List(context.Background(), p)); listed != "endpoint_crm_revenue,endpoint_without_origin" {
+		t.Errorf("list = %s", listed)
+	}
+}
+
 func TestRegistryStaticListsWhatWasAdded(t *testing.T) {
 	r := mcp.NewRegistry(registryConfig(t), nil, quiet())
 	_ = r.Add(tool("list_workflows", mcp.GroupWorkflows), tool("list_runs", mcp.GroupRuns))

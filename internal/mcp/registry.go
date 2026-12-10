@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"regexp"
 	"sort"
+	"strconv"
 	"sync"
 	"time"
 	"unicode/utf8"
@@ -82,9 +83,39 @@ type Tool struct {
 	// the ceiling loses rows from there; a tool with none is refused whole
 	// (Fit).
 	Rows string
+	// Origin names what a tool made from data came from ("endpoint:<api>/
+	// <name>"), so its source can be told where the tool stands
+	// (Registry.Standings). Empty for a tool that is code.
+	Origin string
 }
 
-var toolName = regexp.MustCompile(`^[a-z0-9_]{1,64}$`)
+// Why a tool made from data is not listed (Standing.Reason).
+const (
+	// ReasonGroupOff: mcp.yml keeps the tool's group off.
+	ReasonGroupOff = "group_off"
+	// ReasonNameTaken: another tool already has the name.
+	ReasonNameTaken = "name_taken"
+	// ReasonNameTooLong: the name is over what a tool's name can be.
+	ReasonNameTooLong = "name_too_long"
+	// ReasonRefused: the tool is malformed; Detail carries the check's words.
+	ReasonRefused = "refused"
+)
+
+// maxToolName is the most characters a tool's name has.
+const maxToolName = 64
+
+// Standing is where a tool made from data stands: Listed for a token whose
+// scopes include its group, or the Reason it is not. Detail is the registry's
+// own error, for the log and for whoever reads one; it is not a sentence of
+// the interface.
+type Standing struct {
+	Tool   string
+	Listed bool
+	Reason string
+	Detail string
+}
+
+var toolName = regexp.MustCompile(`^[a-z0-9_]{1,` + strconv.Itoa(maxToolName) + `}$`)
 
 // check refuses a tool the registry could not serve honestly.
 func (t Tool) check() error {
@@ -244,28 +275,77 @@ func (r *Registry) tools(ctx context.Context, p Principal) []Tool {
 			out = append(out, t)
 		}
 	}
+	for _, j := range r.judge(ctx) {
+		if j.err != nil {
+			if _, said := r.warned.LoadOrStore(j.tool.Name, true); !said {
+				r.log.Warn("mcp: a tool was left out of the list", "tool", j.tool.Name, "error", j.err)
+			}
+			continue
+		}
+		if r.reach(p, j.tool) {
+			out = append(out, j.tool)
+		}
+	}
+	return out
+}
+
+// judged is a tool made from data and the registry's verdict on it: err is
+// why it is left out, reason the same as a code.
+type judged struct {
+	tool   Tool
+	err    error
+	reason string
+}
+
+// judge asks every source and decides each tool: well formed, and of a name
+// nobody has yet. THE ONE PLACE this is decided, for the list, for a call and
+// for what a source is told about its tool (Standings).
+//
+// Data is not code: one bad row takes itself out, not the list.
+func (r *Registry) judge(ctx context.Context) []judged {
 	taken := map[string]bool{}
 	for name := range r.names {
 		taken[name] = true
 	}
+	var out []judged
 	for _, source := range r.dynamic {
 		for _, t := range source(ctx) {
-			// Data is not code: one bad row takes itself out, not the list.
-			err := t.check()
-			if err == nil && taken[t.Name] {
-				err = fmt.Errorf("mcp: tool %s: the name is already taken", t.Name)
+			j := judged{tool: t}
+			switch err := t.check(); {
+			case len(t.Name) > maxToolName:
+				j.err, j.reason = err, ReasonNameTooLong
+			case err != nil:
+				j.err, j.reason = err, ReasonRefused
+			case taken[t.Name]:
+				j.err, j.reason = fmt.Errorf("mcp: tool %s: the name is already taken", t.Name), ReasonNameTaken
+			default:
+				taken[t.Name] = true
 			}
-			if err != nil {
-				if _, said := r.warned.LoadOrStore(t.Name, true); !said {
-					r.log.Warn("mcp: a tool was left out of the list", "tool", t.Name, "error", err)
-				}
-				continue
-			}
-			taken[t.Name] = true
-			if r.reach(p, t) {
-				out = append(out, t)
-			}
+			out = append(out, j)
 		}
+	}
+	return out
+}
+
+// Standings is where each tool made from data stands, by its origin: what
+// tools/list does with it, said to the endpoint or stream it came from. A
+// token's scopes are not part of it; they narrow the list for one caller.
+func (r *Registry) Standings(ctx context.Context) map[string]Standing {
+	out := map[string]Standing{}
+	for _, j := range r.judge(ctx) {
+		if j.tool.Origin == "" {
+			continue
+		}
+		s := Standing{Tool: j.tool.Name, Reason: j.reason}
+		switch {
+		case j.reason == ReasonRefused:
+			s.Detail = j.err.Error()
+		case j.err == nil && !r.cfg.On(j.tool.Group):
+			s.Reason = ReasonGroupOff
+		case j.err == nil:
+			s.Listed = true
+		}
+		out[j.tool.Origin] = s
 	}
 	return out
 }

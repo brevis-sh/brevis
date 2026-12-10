@@ -178,7 +178,7 @@ func mcpReadTools() []mcp.Tool {
 		{
 			Name:        "get_stream",
 			Group:       mcp.GroupStreams,
-			Description: "Read one stream as its gateway declares it: its schema and validation, batching, destinations, dead letter and retry policy, and its health.",
+			Description: "Read one stream as its gateway declares it: its schema and validation, batching, destinations, dead letter and retry policy, and its health. `mcp` says whether it is an MCP tool (ingest_<gateway>_<stream>) and, when it asked to be one and is not listed, why; null when it did not ask.",
 			Input:       object([]string{"gateway", "path"}, map[string]*mcp.Schema{"gateway": gateway, "path": path}),
 			Route:       mcp.Route{Method: "GET", Path: "/api/ingest/streams/{gateway}/{path...}"},
 		},

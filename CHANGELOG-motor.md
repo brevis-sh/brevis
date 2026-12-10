@@ -16,6 +16,13 @@ The engine's tag is `vX.Y.Z`, with no prefix; the SDK's carries `sdk/`.
 
 ---
 
+## [Unreleased]
+
+### Added: an endpoint and a stream say whether they are an MCP tool, and why not
+
+- **`GET /api/endpoints/{api}/{name}` and `GET /api/ingest/streams/{gateway}/{path}` carry `mcp`**, and so do the tools `get_endpoint` and `get_stream`: the tool's name, its group, whether `tools/list` carries it, and when it asked to be a tool (an `mcp:` block) and is not listed, a reason: `mcp_off` (no `mcp.yml`), `group_off`, `not_callable` (no address for the API or the gateway), `name_taken`, `name_too_long`, or `refused` with the engine's own words in `detail`. Null for one with no `mcp:` block. The answer comes from the registry that serves `tools/list`, so the two cannot disagree. ([#315](https://github.com/brevis-sh/brevis/issues/315))
+- **The console's endpoint and stream pages show it**: the tool's name and the scope that reaches it, or the reason it is not listed. Until now the only trace of a tool left out was a WARN in the engine's log.
+
 ## [0.49.1] — 2026-12-10
 
 ### Fixed: an endpoint with a parameter called `name` or `api` is an MCP tool
