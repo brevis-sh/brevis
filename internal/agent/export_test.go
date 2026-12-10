@@ -22,3 +22,13 @@ func (a *Agent) PersistDropped(id string) {
 // process: its cases are about clocks, and a real process cannot be made to
 // start on a chosen fraction of a second.
 func StartMatches(recorded, reported time.Time) bool { return startMatches(recorded, reported) }
+
+// Finished says whether an execution has moved to the finished set. The move
+// happens after the exit line is in the stream, on purpose, so a test that
+// reads retention must wait for it instead of taking the exit line for it.
+func (a *Agent) Finished(id string) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	_, ok := a.finished[id]
+	return ok
+}
