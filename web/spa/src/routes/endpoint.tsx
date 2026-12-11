@@ -15,6 +15,7 @@ import { Freshness, FreshnessMark } from "../ui/status";
 import { EndpointFreshness, endpointHref, kindOf, splitTarget, useParamsSaid } from "./endpoints";
 import { ErrorText } from "../api/errors";
 import { useErrorText } from "../api/errors";
+import { McpToolLine, type McpTool } from "../ui/mcp-tool";
 
 type Lineage = {
   target: string;
@@ -49,6 +50,7 @@ type Endpoint = {
   form: Field[];
   curlHead: string;
   curlBase: string;
+  mcp: McpTool | null;
 };
 type Answer = {
   status: number;
@@ -60,6 +62,8 @@ type Answer = {
   columns: string[];
   rows: string[][];
   error: string;
+  // "engine_key_refused": the API's 401 was to the engine's own credential, not to the reader.
+  code?: string;
 };
 
 // Before the first answer the page draws the last endpoint it showed (or this typical one) through the same
@@ -104,6 +108,7 @@ const GHOST: Endpoint = {
   ],
   curlHead: "curl ",
   curlBase: "https://api.example.com/v1/endpoint_path",
+  mcp: null,
 };
 const gh = (ghost: boolean) => (ghost ? "sk-ghost" : "");
 
@@ -395,6 +400,7 @@ function AnswerView({ a }: { a: Answer }) {
       </div>
       {cache && <p className="mb-2 text-[0.72rem] text-muted">{cache}</p>}
       {a.received > a.rows.length && <p className="mb-2 text-[0.72rem] text-muted">{t("endpoint.try.part", { shown: a.rows.length, n: a.received })}</p>}
+      {a.code === "engine_key_refused" && <p className="mb-2 text-[0.78rem] text-state-failed">{t("endpoint.try.err.key_refused")}</p>}
       {a.error ? (
         <p className={answerBox}>{a.error}</p>
       ) : a.rows.length === 0 ? (
@@ -529,6 +535,7 @@ function EndpointPage({ api, name, d, ghost }: { api: string; name: string; d: E
               </>
             )}
           </div>
+          <McpToolLine mcp={d.mcp} />
           <EndpointPanel api={api} name={name} />
           <LineagePanel d={d} ghost={ghost} />
           <CachePanel c={d.cache} ghost={ghost} />

@@ -11,12 +11,13 @@ const SECRET = "brv_0123456789abcdef0123456789abcdef0123456789abcdef";
 
 const token = (over: Partial<TokenView> = {}): TokenView => ({
   id: "t1", name: "ci", kind: "gateway", owner: "ingest", tenant: "", prefix: "brv_abcd1234", createdAt: "2026-01-01T00:00:00Z",
-  rotatedAt: null, revokedAt: null, lastUsedAt: null, previousUntil: null, pending: [], ...over,
+  rotatedAt: null, revokedAt: null, lastUsedAt: null, previousUntil: null, pending: [], scopes: [], ...over,
 });
 // One live replica of the token's service by default: a service nobody fetched from is its own case.
 const live = { kind: "gateway", owner: "ingest", instance: "gw-1", version: "v1", seenAt: "2026-01-01T00:00:00Z", stale: false };
 const list = (tokens: TokenView[], syncs: TokensList["syncs"] = [live], silent: TokensList["silent"] = []): TokensList => ({
   tokens, syncs, silent, targets: { gateway: ["ingest"], endpoints: ["metrics-api"] }, tenants: ["acme"],
+  mcp: { enabled: true, name: "brevis", groups: ["workflows", "runs", "sql"] },
 });
 
 let tokens: () => TokensList;
@@ -198,5 +199,87 @@ describe("Tokens screen", () => {
     fireEvent.click(await screen.findByRole("button", { name: "[tokens.new]" }));
     expect(await screen.findByText("[tokens.none.gateway]")).toBeTruthy();
     expect((screen.getByRole("button", { name: "[tokens.create.submit]" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("an mcp token asks for scopes instead of a service and a tenant", async () => {
+    tokens = () => list([]);
+    renderApp(<TokensRoute />, { at: "/tokens" });
+    fireEvent.click(await screen.findByRole("button", { name: "[tokens.new]" }));
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    fireEvent.change(screen.getByLabelText("[tokens.field.name]"), { target: { value: "agent" } });
+    fireEvent.change(screen.getByLabelText("[tokens.field.kind]"), { target: { value: "mcp" } });
+
+    expect(screen.queryByLabelText("[tokens.field.owner]")).toBeNull();
+    expect(screen.queryByLabelText("[tokens.field.tenant]")).toBeNull();
+    expect(screen.getAllByRole("checkbox")).toHaveLength(10);
+
+    // No scope, no token: the button is off and Enter does nothing.
+    const submit = screen.getByRole("button", { name: "[tokens.create.submit]" }) as HTMLButtonElement;
+    expect(submit.disabled).toBe(true);
+    fireEvent.submit(screen.getByLabelText("[tokens.field.name]").closest("form")!);
+    expect(posts).toEqual([]);
+
+    const box = (scope: string) => screen.getByRole("checkbox", { name: new RegExp(`\\[tokens\\.scope\\.${scope}\\]`) }) as HTMLInputElement;
+    // Writing by SQL needs SQL: one click checks both, and dropping sql drops the write with it.
+    fireEvent.click(box("sql_write"));
+    expect(box("sql").checked).toBe(true);
+    fireEvent.click(box("sql"));
+    expect(box("sql_write").checked).toBe(false);
+    fireEvent.click(box("sql_write"));
+    fireEvent.click(box("runs"));
+    expect(submit.disabled).toBe(false);
+    fireEvent.click(submit);
+
+    expect(await screen.findByText(SECRET)).toBeTruthy();
+    // In the server's order, whatever the order of the clicks.
+    expect(posts).toEqual([{ path: "/api/tokens", body: { name: "agent", kind: "mcp", scopes: ["runs", "sql", "sql_write"] } }]);
+  });
+
+  it("an mcp token needs no known service", async () => {
+    tokens = () => ({ ...list([]), targets: { gateway: [], endpoints: [] } });
+    renderApp(<TokensRoute />, { at: "/tokens" });
+    fireEvent.click(await screen.findByRole("button", { name: "[tokens.new]" }));
+    fireEvent.change(screen.getByLabelText("[tokens.field.kind]"), { target: { value: "mcp" } });
+    expect(screen.queryByText("[tokens.none.gateway]")).toBeNull();
+    fireEvent.click(screen.getByRole("checkbox", { name: /\[tokens\.scope\.workflows\]/ }));
+    expect((screen.getByRole("button", { name: "[tokens.create.submit]" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("an mcp token's row lists its scopes", async () => {
+    tokens = () => list([token({ name: "agent", kind: "mcp", owner: "engine", scopes: ["runs", "trigger"] })]);
+    renderApp(<TokensRoute />, { at: "/tokens" });
+    const row = (await screen.findByText("agent")).closest("tr")!;
+    expect(within(row).getByText("runs, trigger")).toBeTruthy();
+  });
+
+  it("says the MCP server is on, as whom, and with which tool groups", async () => {
+    tokens = () => list([]);
+    renderApp(<TokensRoute />, { at: "/tokens" });
+    const status = await screen.findByRole("group", { name: "[tokens.kind.mcp]" });
+    expect(within(status).getByText("[tokens.mcp.on]")).toBeTruthy();
+    expect(within(status).getByText("workflows, runs, sql")).toBeTruthy();
+  });
+
+  it("marks, where a scope is chosen, the ones whose group this server keeps off", async () => {
+    tokens = () => list([]);
+    renderApp(<TokensRoute />, { at: "/tokens" });
+    fireEvent.click(await screen.findByRole("button", { name: "[tokens.new]" }));
+    fireEvent.change(screen.getByLabelText("[tokens.field.kind]"), { target: { value: "mcp" } });
+    const off = screen.getAllByRole("checkbox").filter((c) => /\[tokens\.scope\.off\]/.test(c.closest("label")!.textContent ?? ""));
+    expect(off.map((c) => c.closest("label")!.textContent!.split("[")[0])).toEqual(["catalog", "streams", "endpoints", "sql_write", "trigger", "schedule", "ingest"]);
+    // Marked, not locked: the file can turn a group on later, and the token would then reach it.
+    expect(off.every((c) => !(c as HTMLInputElement).disabled)).toBe(true);
+  });
+
+  it("says the MCP server is off, on the page and where an mcp token is made", async () => {
+    tokens = () => ({ ...list([]), mcp: { enabled: false, name: "", groups: [] } });
+    renderApp(<TokensRoute />, { at: "/tokens" });
+    const status = await screen.findByRole("group", { name: "[tokens.kind.mcp]" });
+    expect(within(status).getByText("[tokens.mcp.off]")).toBeTruthy();
+    expect(within(status).queryByText(/tokens\.mcp\.groups/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "[tokens.new]" }));
+    fireEvent.change(screen.getByLabelText("[tokens.field.kind]"), { target: { value: "mcp" } });
+    expect(screen.getByRole("note").textContent).toBe("[tokens.mcp.off]");
+    expect(screen.queryByText(/tokens\.scope\.off/)).toBeNull();
   });
 });

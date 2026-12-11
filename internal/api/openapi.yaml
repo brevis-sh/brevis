@@ -30,8 +30,9 @@ tags:
   - {name: ingest, description: "Loads and gateway streams, as the console reads them"}
   - {name: metrics}
   - {name: sql, description: The console's SQL preview}
-  - {name: tokens, description: Tokens for gateways and SQL APIs}
+  - {name: tokens, description: "Tokens for gateways, SQL APIs and the engine's MCP endpoint"}
   - {name: events}
+  - {name: mcp, description: "The Model Context Protocol endpoint, for agents"}
   - {name: health}
 paths:
   /health:
@@ -399,10 +400,22 @@ paths:
       tags: [workflows]
       operationId: toggleWorkflow
       summary: "Pause or resume a workflow's schedule"
-      description: Pauses or resumes the schedule.
+      description: >-
+        Pauses or resumes the schedule. With no body it inverts the current
+        state; with `active` it leaves the schedule in that state, and answers
+        the same if it already was.
       parameters: [{$ref: "#/components/parameters/Slug"}]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                active: {type: boolean, description: "The state to leave the schedule in; absent, the current one is inverted"}
       responses:
         "200": {description: The new state, content: {application/json: {schema: {type: object, properties: {active: {type: boolean}}}}}}
+        "400": {$ref: "#/components/responses/Error"}
         "404": {$ref: "#/components/responses/Error"}
         "500": {$ref: "#/components/responses/Error"}
   /api/workflows/{slug}/trigger:
@@ -554,6 +567,7 @@ paths:
                   params: {type: array, items: {type: object}}
                   limits: {type: object}
                   canRun: {type: boolean}
+                  mcp: {$ref: "#/components/schemas/MCPTool"}
         "404": {$ref: "#/components/responses/Error"}
         "500": {$ref: "#/components/responses/Error"}
   /api/endpoints/{api}/{name}/call:
@@ -585,6 +599,10 @@ paths:
                   columns: {type: array, items: {type: string}}
                   rows: {type: array, items: {type: array, items: {type: string}}}
                   error: {type: string}
+                  code:
+                    type: string
+                    enum: [engine_key_refused]
+                    description: "Present when the API answered 401: it refused the engine's credential, not the caller's."
         "400": {$ref: "#/components/responses/Error"}
         "403": {$ref: "#/components/responses/Error"}
         "404": {$ref: "#/components/responses/Error"}
@@ -702,8 +720,54 @@ paths:
                   cards: {type: array, items: {type: object}}
                   yaml: {type: string}
                   testEvent: {type: object}
+                  mcp: {$ref: "#/components/schemas/MCPTool"}
         "404": {$ref: "#/components/responses/Error"}
         "500": {$ref: "#/components/responses/Error"}
+    post:
+      tags: [ingest]
+      operationId: sendToStream
+      summary: "Send events to a gateway stream"
+      description: >-
+        Posts events to the stream as any producer does, with the engine's
+        key (its own, derived from BREVIS_INTERNAL_TOKEN, or
+        BREVIS_GATEWAY_KEY when set) and at the address the operator listed
+        (BREVIS_GATEWAY_URLS). Only a stream whose gateway file has an `mcp:`
+        block is reached; any other answers 404. It is the route behind the
+        MCP tools of the `ingest` group. The answer is a 200 carrying the
+        gateway's own status.
+      parameters:
+        - {$ref: "#/components/parameters/Gateway"}
+        - {$ref: "#/components/parameters/StreamPath"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                event: {type: object, description: "One event; the only form a `json` stream takes"}
+                events: {type: array, maxItems: 100, items: {type: object}, description: "1 to 100 events, for an `array` or `ndjson` stream"}
+      responses:
+        "200":
+          description: What the gateway answered
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: {type: integer, description: "The gateway's HTTP status: 202 when accepted"}
+                  accepted: {type: integer}
+                  rejected: {description: "The events the gateway refused, as it lists them"}
+                  archived: {type: integer}
+                  retryAfterSeconds: {type: integer}
+                  error: {type: string}
+                  code:
+                    type: string
+                    enum: [engine_key_refused]
+                    description: "Present when the gateway answered 401: it refused the engine's credential, not the caller's."
+        "400": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "502": {$ref: "#/components/responses/Error"}
   /api/ingest/metrics/streams:
     get:
       tags: [metrics]
@@ -851,12 +915,17 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [name, kind, owner]
+              required: [name, kind]
               properties:
                 name: {type: string, minLength: 1, maxLength: 80}
-                kind: {type: string, enum: [gateway, endpoints]}
-                owner: {type: string, maxLength: 128, description: The gateway's or SQL API's name}
-                tenant: {type: string, description: "Empty for a gateway; required for endpoints"}
+                kind: {type: string, enum: [gateway, endpoints, mcp]}
+                owner: {type: string, maxLength: 128, description: "The gateway's or SQL API's name; absent for mcp, which is the engine's own"}
+                tenant: {type: string, description: "Empty for a gateway and for mcp; required for endpoints"}
+                scopes:
+                  type: array
+                  uniqueItems: true
+                  description: "For mcp only, and at least one: the groups of MCP tools the token may call. sql_write needs sql."
+                  items: {$ref: "#/components/schemas/TokenScope"}
       responses:
         "201": {$ref: "#/components/responses/TokenSecret"}
         "400": {$ref: "#/components/responses/Error"}
@@ -926,6 +995,60 @@ paths:
         "400": {$ref: "#/components/responses/Error"}
         "401": {$ref: "#/components/responses/Error"}
         "404": {$ref: "#/components/responses/Error"}
+  /mcp:
+    get:
+      tags: [mcp]
+      operationId: mcpStream
+      summary: "No stream: always 405"
+      description: An MCP client sends a GET to open a server-to-client stream. This endpoint has none, and says so.
+      security: [{mcp: []}]
+      responses:
+        "401": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "405": {description: "There is no stream to open; Allow: POST"}
+    post:
+      tags: [mcp]
+      operationId: mcp
+      summary: "The Model Context Protocol endpoint"
+      description: >-
+        JSON-RPC 2.0 over one POST, with no session and no stream: initialize, ping,
+        tools/list and tools/call, and 202 with no body for a notification. Exists only
+        while the engine has an mcp.yml (BREVIS_MCP_FILE). The tools are the ones whose
+        group the file turns on and the token's scopes reach. A tool's refusal is a
+        result with isError, not a JSON-RPC error.
+      security: [{mcp: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [jsonrpc, method]
+              properties:
+                jsonrpc: {type: string, enum: ["2.0"]}
+                id: {oneOf: [{type: string}, {type: number}], description: Absent on a notification}
+                method: {type: string, description: "initialize, ping, tools/list, tools/call or a notification"}
+                params: {type: object}
+      responses:
+        "200":
+          description: A JSON-RPC response, a result or an error
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [jsonrpc, id]
+                properties:
+                  jsonrpc: {type: string, enum: ["2.0"]}
+                  id: {oneOf: [{type: string}, {type: number}]}
+                  result: {type: object}
+                  error: {type: object, properties: {code: {type: integer}, message: {type: string}}}
+        "202": {description: A notification was taken}
+        "400": {description: "A JSON-RPC error: not JSON (-32700), or a batch or an invalid request (-32600)"}
+        "401": {$ref: "#/components/responses/Error"}
+        "403": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "413": {description: "A JSON-RPC error: the body is over 1 MiB"}
+        "503": {$ref: "#/components/responses/Error"}
   /api/internal/publish:
     post:
       tags: [tokens]
@@ -954,7 +1077,29 @@ components:
     session: {type: apiKey, in: cookie, name: brevis_session, description: Set by POST /api/login}
     service: {type: http, scheme: bearer, description: "hex HMAC-SHA256 of BREVIS_INTERNAL_TOKEN over \"kind|owner\""}
     token: {type: http, scheme: bearer, description: "A token made in the console, for a gateway or a SQL API"}
+    mcp: {type: http, scheme: bearer, description: "A token made in the console of kind mcp; its scopes are the groups of tools it reaches"}
   schemas:
+    MCPTool:
+      description: >-
+        Where an endpoint or a stream stands as a tool of the engine's MCP endpoint. Null when it did not ask to be
+        one (no `mcp:` block in its file). `listed` is whether tools/list carries it for a token that has `group`
+        among its scopes; when it does not, `reason` says why, and `detail` carries the engine's own words for a
+        tool it refused.
+      type: [object, "null"]
+      properties:
+        tool: {type: string, description: The tool's name.}
+        group: {type: string, enum: [endpoints, ingest]}
+        listed: {type: boolean}
+        reason:
+          type: string
+          enum: ["", mcp_off, group_off, not_callable, tenant_unset, name_taken, name_too_long, refused]
+          description: >-
+            Empty when listed. `mcp_off`: this engine has no mcp.yml. `group_off`: mcp.yml keeps the group off.
+            `not_callable`: the engine has no address for the API or the gateway. `tenant_unset`: the endpoint reads as
+            its key's tenant and the engine calls with its own credential, with no tenant named
+            (BREVIS_ENDPOINTS_TENANT). `name_taken`: another tool has the
+            name. `name_too_long`: the name is over 64 characters. `refused`: the tool is malformed; see `detail`.
+        detail: {type: string}
     Error:
       type: object
       required: [error]
@@ -980,15 +1125,19 @@ components:
       properties:
         id: {type: string}
         name: {type: string}
-        kind: {type: string, enum: [gateway, endpoints]}
-        owner: {type: string}
+        kind: {type: string, enum: [gateway, endpoints, mcp]}
+        owner: {type: string, description: "`engine` for an mcp token"}
         tenant: {type: string}
         prefix: {type: string}
+        scopes: {type: array, description: Empty for every kind but mcp, items: {$ref: "#/components/schemas/TokenScope"}}
         createdAt: {type: string, format: date-time}
         rotatedAt: {type: string, format: date-time}
         revokedAt: {type: string, format: date-time}
         lastUsedAt: {type: string, format: date-time}
         previousUntil: {type: string, format: date-time}
+    TokenScope:
+      type: string
+      enum: [workflows, runs, catalog, streams, endpoints, sql, sql_write, trigger, schedule, ingest]
     Snapshot:
       type: object
       properties:

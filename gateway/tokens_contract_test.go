@@ -74,3 +74,33 @@ func TestTheSyncSpeaksTheContractGoldens(t *testing.T) {
 		t.Errorf("not counted under the golden's id:\n%s", out)
 	}
 }
+
+// The engine's own entry is a key like any other: the credential the engine
+// derives for this gateway authenticates once its hash arrived in the list,
+// with no setting of the gateway's, under the id "engine".
+func TestTheEnginesOwnEntryAuthenticates(t *testing.T) {
+	var calls map[string]struct{ Owner, Credential string }
+	if err := json.Unmarshal(golden(t, "engine-call.json"), &calls); err != nil {
+		t.Fatal(err)
+	}
+	reply := golden(t, "reply-gateway-engine.json")
+	eng := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write(reply)
+	}))
+	t.Cleanup(eng.Close)
+	srv, ts := consoleGateway(t, eng.URL, "")
+	if code := call(t, ts, http.MethodPost, "/v1/clicks", calls["gateway"].Credential); code != http.StatusUnauthorized {
+		t.Fatalf("before the first sync: %d", code)
+	}
+	srv.Prime(context.Background())
+	if code := call(t, ts, http.MethodPost, "/v1/clicks", calls["gateway"].Credential); code != http.StatusAccepted {
+		t.Fatalf("the engine's credential = %d", code)
+	}
+	if code := call(t, ts, http.MethodPost, "/v1/clicks", calls["endpoints"].Credential); code != http.StatusUnauthorized {
+		t.Errorf("the engine's credential for an API opened this gateway: %d", code)
+	}
+	if out := expose(srv); !strings.Contains(out, `brevis_token_requests_total{token="engine",outcome="ok"} 1`) {
+		t.Errorf("not counted under the id engine:\n%s", out)
+	}
+}

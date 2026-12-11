@@ -588,6 +588,23 @@ type StreamJSON struct {
 	DeadPanel    *DeadLetterJSON    `json:"deadLetterPanel"`
 	BuriedMetric string             `json:"buriedMetric"`
 	TestEvent    TestEventJSON      `json:"testEvent"`
+	// MCP is where the stream stands as a tool of /mcp; null when it did not
+	// ask to be one.
+	MCP *MCPToolJSON `json:"mcp"`
+}
+
+// MCPToolJSON is an endpoint or a stream that asked to be an MCP tool (an
+// `mcp:` block): the tool's name and group, whether tools/list carries it for a token
+// of its group, and when it does not, why, as a code the app says. Detail is
+// the engine's own words for a tool it refused, shown as they are.
+type MCPToolJSON struct {
+	Tool string `json:"tool"`
+	// Group is the group of tools it belongs to: what mcp.yml turns on and
+	// what a token needs among its scopes.
+	Group  string `json:"group"`
+	Listed bool   `json:"listed"`
+	Reason string `json:"reason"`
+	Detail string `json:"detail"`
 }
 
 // StreamAsJSON lays one stream's page out for the app.
@@ -600,6 +617,7 @@ func StreamAsJSON(v StreamView) StreamJSON {
 		TestEvent: TestEventJSON{Format: v.TestFormat(), Body: v.TestBody(), CurlHead: v.TestCurlHead(),
 			Lands: v.TestLands(), Table: v.TestTable(), Allow: splitList(v.TestAllow()), Dataset: v.TestDataset()},
 	}
+	out.MCP = v.MCP
 	if dl := v.DeadLetterShown(); dl != nil {
 		p := placeJSON(*dl)
 		out.DeadLetter = &p
