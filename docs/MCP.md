@@ -122,6 +122,8 @@ API's. The engine reads the list of live tokens every 30 seconds; a token
 minted a moment ago works within a couple of seconds (an unknown bearer makes
 the engine look again, at most once every 2 seconds), and **a revoked one stops
 working within 30 seconds**.
+A revoked token can then be deleted from the page; the event log keeps its
+name, its scopes and who removed it.
 
 A console session is not an mcp token, and an mcp token opens nothing but
 `/mcp`.

@@ -202,6 +202,11 @@ listen:
   process that starts while the engine is down starts with its environment keys
   only (never open), and refuses console keys until the first refresh; before
   serving it waits up to 5 seconds for that first one.
+- A revoked key stays on the Tokens page until somebody deletes it there (its
+  row's menu has that one action left). Deleting changes nothing for the API,
+  which dropped the key when it was revoked; the event log keeps that it
+  existed, its tenant and who removed it. A key in force is not deleted, it is
+  revoked first.
 - Console keys are stored as hashes, bound to the tenant chosen in the console,
   and the secret is shown once, at creation or rotation.
 
