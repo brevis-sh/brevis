@@ -362,6 +362,7 @@
   "event.source.workflow": "Workflow",
   "event.stream.published": "Stream {subject} veröffentlicht",
   "event.token.created": "API-Token {subject} erstellt",
+  "event.token.deleted": "API-Token {subject} gelöscht",
   "event.token.revoked": "API-Token {subject} widerrufen",
   "event.token.rotated": "API-Token {subject} rotiert",
   "event.workflow.published": "Workflow {subject} veröffentlicht",

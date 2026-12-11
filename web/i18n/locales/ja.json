@@ -362,6 +362,7 @@
   "event.source.workflow": "Workflow",
   "event.stream.published": "ストリーム{subject}を公開",
   "event.token.created": "APIトークン {subject} を作成",
+  "event.token.deleted": "APIトークン {subject} を削除",
   "event.token.revoked": "APIトークン {subject} を失効",
   "event.token.rotated": "APIトークン {subject} をローテーション",
   "event.workflow.published": "Workflow {subject}を公開",

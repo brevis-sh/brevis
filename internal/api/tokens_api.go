@@ -30,6 +30,7 @@ type TokensStore interface {
 	CreateMCP(ctx context.Context, name string, scopes []string, actor string) (postgres.APIToken, string, error)
 	Rotate(ctx context.Context, id string, grace time.Duration, actor string) (postgres.APIToken, string, error)
 	Revoke(ctx context.Context, id, actor string) error
+	Delete(ctx context.Context, id, actor string) error
 	Sync(ctx context.Context, s postgres.TokenSync, current string, used []string) error
 	LivePods(ctx context.Context, within time.Duration) (map[string]int, error)
 }
@@ -115,6 +116,7 @@ func (u *UI) registerTokensAPI(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/tokens", u.tokensCreate)
 	mux.HandleFunc("POST /api/tokens/{id}/rotate", u.tokensRotate)
 	mux.HandleFunc("POST /api/tokens/{id}/revoke", u.tokensRevoke)
+	mux.HandleFunc("DELETE /api/tokens/{id}", u.tokensDelete)
 	mux.HandleFunc("GET /api/tokens/{id}/metrics", u.tokenMetrics)
 	mux.HandleFunc("POST /api/internal/tokens", u.tokensSync)
 	mux.HandleFunc("POST /api/internal/publish", u.servicePublish)
@@ -384,6 +386,21 @@ func (u *UI) tokensRevoke(w http.ResponseWriter, r *http.Request) {
 	fail(w, http.StatusNotFound, codeTokenNotFound)
 }
 
+// tokensDelete removes a revoked token for good. The answer has no body: the
+// row is gone, and the list says so. It is not a second way to end a token
+// in force, which is refused with its own code -- that is a revoke, and it is
+// asked for by name.
+func (u *UI) tokensDelete(w http.ResponseWriter, r *http.Request) {
+	op, ok := u.tokensOperator(w, r)
+	if !ok || !guardSession(w, r) {
+		return
+	}
+	if u.tokenFailed(w, u.tokens.Delete(r.Context(), r.PathValue("id"), op), "deleting") {
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 // tokenFailed answers a store's failure as its code and says whether it did.
 func (u *UI) tokenFailed(w http.ResponseWriter, err error, doing string) bool {
 	switch {
@@ -393,6 +410,8 @@ func (u *UI) tokenFailed(w http.ResponseWriter, err error, doing string) bool {
 		fail(w, http.StatusNotFound, codeTokenNotFound)
 	case errors.Is(err, postgres.ErrTokenRevoked):
 		fail(w, http.StatusConflict, codeTokenRevoked)
+	case errors.Is(err, postgres.ErrTokenNotRevoked):
+		fail(w, http.StatusConflict, codeTokenNotRevoked)
 	default:
 		u.log.Error(doing+" an API token", "error", err)
 		fail(w, http.StatusInternalServerError, codeUnavailable)

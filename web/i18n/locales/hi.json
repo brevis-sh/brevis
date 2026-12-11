@@ -362,6 +362,7 @@
   "event.source.workflow": "Workflow",
   "event.stream.published": "Stream {subject} प्रकाशित",
   "event.token.created": "API टोकन {subject} बनाया गया",
+  "event.token.deleted": "API टोकन {subject} हटाया गया",
   "event.token.revoked": "API टोकन {subject} निरस्त किया गया",
   "event.token.rotated": "API टोकन {subject} रोटेट किया गया",
   "event.workflow.published": "Workflow {subject} प्रकाशित",

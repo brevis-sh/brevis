@@ -362,6 +362,7 @@
   "event.source.workflow": "Workflow",
   "event.stream.published": "数据流 {subject} 已发布",
   "event.token.created": "API 令牌 {subject} 已创建",
+  "event.token.deleted": "API 令牌 {subject} 已删除",
   "event.token.revoked": "API 令牌 {subject} 已吊销",
   "event.token.rotated": "API 令牌 {subject} 已轮换",
   "event.workflow.published": "Workflow {subject} 已发布",

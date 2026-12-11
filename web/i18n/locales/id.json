@@ -362,6 +362,7 @@
   "event.source.workflow": "Workflow",
   "event.stream.published": "Stream {subject} dipublikasikan",
   "event.token.created": "Token API {subject} dibuat",
+  "event.token.deleted": "Token API {subject} dihapus",
   "event.token.revoked": "Token API {subject} dicabut",
   "event.token.rotated": "Token API {subject} dirotasi",
   "event.workflow.published": "Workflow {subject} dipublikasikan",

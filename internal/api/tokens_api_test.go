@@ -22,6 +22,7 @@ type tokensFake struct {
 	syncs    []postgres.TokenSync
 	versions map[string]string // "kind/owner" -> current version
 	created  []string          // "name|kind|owner|tenant|actor"
+	deleted  []string          // "id by actor"
 	rotated  error
 	grace    time.Duration
 	hashes   []postgres.TokenHash
@@ -73,6 +74,16 @@ func (f *tokensFake) Revoke(_ context.Context, id, _ string) error {
 	}
 	return nil
 }
+func (f *tokensFake) Delete(_ context.Context, id, actor string) error {
+	switch id {
+	case "tok_missing":
+		return postgres.ErrTokenNotFound
+	case "tok_active":
+		return postgres.ErrTokenNotRevoked
+	}
+	f.deleted = append(f.deleted, id+" by "+actor)
+	return nil
+}
 
 func tokensCall(t *testing.T, f *tokensFake, operator, method, target, body string) (int, map[string]any, string) {
 	t.Helper()
@@ -92,7 +103,7 @@ func tokensCall(t *testing.T, f *tokensFake, operator, method, target, body stri
 // AN OPEN CONSOLE HAS NO OPERATOR TO NAME in the audit trail, and its tokens
 // would be anyone's to mint: it answers a code, not the list.
 func TestTokensNeedALogin(t *testing.T) {
-	for _, c := range [][2]string{{"GET", "/api/tokens"}, {"POST", "/api/tokens"}, {"POST", "/api/tokens/tok_1/rotate"}, {"POST", "/api/tokens/tok_1/revoke"}} {
+	for _, c := range [][2]string{{"GET", "/api/tokens"}, {"POST", "/api/tokens"}, {"POST", "/api/tokens/tok_1/rotate"}, {"POST", "/api/tokens/tok_1/revoke"}, {"DELETE", "/api/tokens/tok_1"}} {
 		code, body, _ := tokensCall(t, &tokensFake{}, "", c[0], c[1], `{}`)
 		if code != http.StatusForbidden || body["error"] != "tokens_need_login" {
 			t.Errorf("%s %s = %d %v", c[0], c[1], code, body)
@@ -441,5 +452,47 @@ func TestTheTokensListSaysWhetherMCPIsOn(t *testing.T) {
 	groups, _ := json.Marshal(on["groups"])
 	if on["enabled"] != true || on["name"] != "brevis-prod" || string(groups) != `["runs","sql"]` {
 		t.Errorf("an engine with runs and sql on = %v", on)
+	}
+}
+
+// A REVOKED TOKEN IS DELETED, AND ONLY A REVOKED ONE. The answer has no
+// body: the row is gone, and the list the console reads next says so. One
+// in force is a conflict with its own code, so the console can say "revoke
+// it first" instead of "something failed".
+func TestDeletingATokenAnswersNoContentAndRefusesOneInForce(t *testing.T) {
+	f := &tokensFake{}
+	code, _, raw := tokensCall(t, f, "ana", "DELETE", "/api/tokens/tok_1", `{}`)
+	if code != http.StatusNoContent || raw != "" {
+		t.Errorf("delete = %d %q; want 204 and no body", code, raw)
+	}
+	if len(f.deleted) != 1 || f.deleted[0] != "tok_1 by ana" {
+		t.Errorf("the store saw %v; want tok_1 deleted by ana", f.deleted)
+	}
+	code, body, _ := tokensCall(t, f, "ana", "DELETE", "/api/tokens/tok_active", `{}`)
+	if code != http.StatusConflict || body["error"] != "token_not_revoked" {
+		t.Errorf("in force = %d %v", code, body)
+	}
+	code, body, _ = tokensCall(t, f, "ana", "DELETE", "/api/tokens/tok_missing", `{}`)
+	if code != http.StatusNotFound || body["error"] != "token_not_found" {
+		t.Errorf("missing = %d %v", code, body)
+	}
+	if len(f.deleted) != 1 {
+		t.Errorf("a refused delete reached the store as done: %v", f.deleted)
+	}
+}
+
+// The same door as the other writes: a request that is not JSON is not the
+// console's own (CSRF), whatever its method.
+func TestADeleteThatIsNotJSONIsRefused(t *testing.T) {
+	f := &tokensFake{}
+	ui := api.NewUI(nil, nil, nil, nil, nil, nil, branding.Default(), slog.New(slog.DiscardHandler)).WithTokens(f)
+	mux := http.NewServeMux()
+	ui.Registrar(mux)
+	r := httptest.NewRequest("DELETE", "/api/tokens/tok_1", nil)
+	r = r.WithContext(auth.IntoContext(r.Context(), "ana"))
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, r)
+	if rec.Code != http.StatusUnsupportedMediaType || len(f.deleted) != 0 {
+		t.Errorf("a DELETE with no JSON body = %d, store saw %v; want 415 and nothing deleted", rec.Code, f.deleted)
 	}
 }

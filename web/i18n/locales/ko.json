@@ -362,6 +362,7 @@
   "event.source.workflow": "Workflow",
   "event.stream.published": "스트림 {subject} 게시됨",
   "event.token.created": "API 토큰 {subject} 생성됨",
+  "event.token.deleted": "API 토큰 {subject} 삭제됨",
   "event.token.revoked": "API 토큰 {subject} 폐기됨",
   "event.token.rotated": "API 토큰 {subject} 교체됨",
   "event.workflow.published": "Workflow {subject} 게시됨",

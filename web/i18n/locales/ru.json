@@ -367,6 +367,7 @@
   "event.source.workflow": "Workflow",
   "event.stream.published": "Stream {subject} опубликован",
   "event.token.created": "API-токен {subject} создан",
+  "event.token.deleted": "API-токен {subject} удалён",
   "event.token.revoked": "API-токен {subject} отозван",
   "event.token.rotated": "API-токен {subject} заменён",
   "event.workflow.published": "Workflow {subject} опубликован",
