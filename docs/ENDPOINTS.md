@@ -76,6 +76,8 @@ endpoints:
   #: Clicks per day, for the customer's dashboard.
   - name: clicks
     path: /v1/clicks               # versioned from the first day
+    mcp:                           # optional: also a tool of the engine's /mcp
+      description: Clicks per day for one campaign. Use it for trend questions.
     params:
       period: {ref: period}
       start_date: {type: date}
@@ -112,6 +114,20 @@ nothing — the thing to run in a pull request.
   a period and come as a pair.
 - `default` stands in for an omitted value and is parsed exactly as a sent
   one; `required` refuses a request that omits it.
+- `description` (at most 256 characters) says what the parameter is. It goes
+  to `GET /openapi.json` and the manifest, and changes nothing a request
+  does. A parameter that is only a `ref` takes the shared definition's.
+
+## A tool for an agent
+
+`mcp: {description: ...}` on an endpoint asks the engine to offer it as a tool
+of its MCP endpoint, `endpoint_<api>_<name>`, taking these parameters
+([`MCP.md`](MCP.md#endpoints-as-tools)). The API itself serves no MCP and
+does nothing different: the block travels in the manifest `describe` prints,
+and the engine calls the endpoint over HTTP with its own key, as the
+console's "Try it" does. The description is required, at most 1024
+characters, and is what an agent reads to decide when to call; an endpoint
+with no block is never a tool.
 
 ## The template: shape, never values
 
@@ -445,14 +461,40 @@ key -- with what the engine is given:
 
 ```bash
 BREVIS_ENDPOINTS_URLS="metrics-api=https://api.internal:8080, other=http://other:8080"
-BREVIS_ENDPOINTS_KEY=<a key from the API's key list>
+BREVIS_ENDPOINTS_TENANT=acme          # the tenant the engine's calls read as; optional
 ```
 
-**One key, so one tenant, for every console login.** That is why Try it
-exists only on a console that asks who you are, as the SQL tabs do, and only
-for an API it has an address for. Nothing is called until Run is pressed: a
-call is a warehouse query. `make up-data` points the console at the example
-API, which is local and open, so no key.
+**The key is the engine's own.** With `BREVIS_INTERNAL_TOKEN` set, the engine
+derives a credential for each API (`HMAC(BREVIS_INTERNAL_TOKEN,
+call|endpoints|<name>)`) and hands the API its hash in the key list the API
+already syncs (`listen.auth.tokens_from`), as the entry `engine`. Nobody mints
+a key in the console and copies it into the engine's environment, so there is
+no copy to revoke by accident or forget to rotate. The entry is on no page and
+cannot be revoked there; `brevis_token_requests_total{token="engine"}` counts
+its calls on the API. Changing `BREVIS_INTERNAL_TOKEN` changes it: the engine's
+calls are refused until each API syncs again, within 30 seconds of restarting
+with its new credential.
+
+**One credential, so one tenant, for every console login**:
+`BREVIS_ENDPOINTS_TENANT` names it. With none named, the entry reads as the
+tenant `engine` and the engine calls **only endpoints declared `tenant:
+none`**: Try it is not offered on a `tenant: key` endpoint, because filtering
+by a tenant nobody chose answers an empty 200 that reads as a right answer.
+
+`BREVIS_ENDPOINTS_KEY=<a key from the API's key list>` is still read and wins
+when set: it is for an API whose keys are not this engine's (a `keys_from`
+list of its own, or no `BREVIS_INTERNAL_TOKEN` here). The tenant is then that
+key's, and `BREVIS_ENDPOINTS_TENANT` beside it is a boot error.
+
+**When the API answers 401** the engine's credential was refused, not yours:
+the answer says so, and the engine's log names the API once. The API has not
+synced yet, does not take its keys from this engine, or the key somebody set
+is no longer in its list.
+
+Try it exists only on a console that asks who you are, as the SQL tabs do,
+and only for an API it has an address for. Nothing is called until Run is
+pressed: a call is a warehouse query. `make up-data` points the console at
+the example API, which is local and open, so no key.
 
 ## What it does not do
 

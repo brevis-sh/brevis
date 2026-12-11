@@ -119,19 +119,30 @@ func (u *UI) tokensSync(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	version, hashes, err := u.tokens.Active(ctx, req.Kind, req.Owner)
+	// answered is the version the replica is told and compares: the table's,
+	// or one that also names the engine's own entry.
+	answered := version
+	if entry, ok := u.engineEntry(req.Kind, req.Owner); ok && err == nil {
+		answered, hashes = withEngineEntry(version, hashes, entry)
+	}
 	if err == nil {
 		// What the replica held when it asked: holding the current version is
 		// what confirms the changes made before now, and "pending" is what a
-		// replica has not confirmed yet.
+		// replica has not confirmed yet. The table keeps its own version, so
+		// a replica that holds the answered one is recorded as holding it.
+		have := req.Have
+		if have == answered {
+			have = version
+		}
 		err = u.tokens.Sync(ctx, postgres.TokenSync{Kind: req.Kind, Owner: req.Owner, Instance: req.Instance,
-			Version: req.Have, SeenAt: time.Now()}, version, req.Used)
+			Version: have, SeenAt: time.Now()}, version, req.Used)
 	}
 	if err != nil {
 		u.log.Error("syncing API tokens", "kind", req.Kind, "owner", req.Owner, "error", err)
 		fail(w, http.StatusInternalServerError, codeUnavailable)
 		return
 	}
-	out := map[string]any{"version": version}
+	out := map[string]any{"version": answered}
 	// A service that is not in the console -- never published, or removed
 	// while it was silent -- is asked to publish itself again.
 	// Its configuration changed is the same: the replica says its manifest's
@@ -142,7 +153,7 @@ func (u *UI) tokensSync(w http.ResponseWriter, r *http.Request) {
 			out["publish"] = true
 		}
 	}
-	if req.Have != version {
+	if req.Have != answered {
 		toks := make([]syncToken, 0, len(hashes))
 		for _, h := range hashes {
 			toks = append(toks, syncToken{h.ID, hex.EncodeToString(h.Hash[:]), h.Tenant})

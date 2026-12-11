@@ -20,6 +20,7 @@ import { HealthStatus, useHealthReason, useHealthSince } from "../ui/health";
 import { TOPIC_STREAMS } from "../ui/metrics/hooks";
 import "./streams.css";
 import { ErrorText } from "../api/errors";
+import { McpToolLine } from "../ui/mcp-tool";
 
 const pill = "inline-flex items-center gap-1.5 rounded-card border border-line px-2 py-0.5 text-ink-2";
 // The tab names the panel; the server hides this heading when the tabs are there.
@@ -59,7 +60,7 @@ const GHOST: Stream = {
   changes: [],
   deadLetterPanel: null,
   buriedMetric: "brevis_gateway_buried_total",
-  testEvent: { format: "json", body: "{}", curlHead: "", lands: "", table: "", allow: [], dataset: "" },
+  testEvent: { format: "json", body: "{}", curlHead: "", lands: "", table: "", allow: [], dataset: "" },  mcp: null,
 };
 const gh = (ghost: boolean) => (ghost ? "sk-ghost" : "");
 
@@ -409,6 +410,11 @@ export default function StreamRoute() {
         </p>
       )}
       <div aria-hidden={ghost || undefined} className={`mb-4 max-w-3xl text-[13.5px] text-muted ${gh(ghost)}`}>{msg(v.lede)}</div>
+      {v.mcp && (
+        <div className="mb-4">
+          <McpToolLine mcp={v.mcp} />
+        </div>
+      )}
       <Strip gateway={gateway} v={v} ghost={ghost} />
       <div className="mb-4">
         <StreamPanel gateway={gateway} path={path} />

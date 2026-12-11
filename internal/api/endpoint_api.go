@@ -104,6 +104,9 @@ type endpointDetailView struct {
 	Form     []formFieldView `json:"form"`
 	CurlHead string          `json:"curlHead"`
 	CurlBase string          `json:"curlBase"`
+	// MCP is where the endpoint stands as a tool of /mcp; null when it did
+	// not ask to be one (no `mcp:` block).
+	MCP *pages.MCPToolJSON `json:"mcp"`
 }
 
 // epAccepts is what a parameter accepts: the values it lists, or a sentence for the app to say.
@@ -172,6 +175,13 @@ func (u *UI) canRun(api string) bool {
 	return u.callsProtected && u.calls != nil && u.calls.Configured(api)
 }
 
+// canCall is canRun for one endpoint: an endpoint that reads as its key's
+// tenant is called only when the engine's key has a tenant somebody chose
+// (keyedCalls).
+func (u *UI) canCall(e postgres.PublishedEndpoint) bool {
+	return u.canRun(e.API) && (e.Tenant != "key" || u.keyedCalls())
+}
+
 // apiEndpoint is one endpoint's page: its contract, whether the data it serves
 // is stale and why, where the data comes from and how answers are cached.
 func (u *UI) apiEndpoint(w http.ResponseWriter, r *http.Request) {
@@ -187,7 +197,8 @@ func (u *UI) apiEndpoint(w http.ResponseWriter, r *http.Request) {
 		Lineage: make([]lineageView, 0, len(v.Lineage)), Params: make([]paramRowView, 0, len(v.Params)),
 		ParamCount: len(v.Row.Params), Required: len(v.Row.Required), Form: []formFieldView{},
 		Limits:   limitsView{Timeout: pages.DurationCat(v.Limits.Timeout), MaxRows: v.Limits.MaxRows, MaxBytes: v.Limits.MaxBytesBilled},
-		CurlHead: pages.CurlHead, CurlBase: v.CurlBase(), CanRun: u.canRun(e.API),
+		CurlHead: pages.CurlHead, CurlBase: v.CurlBase(), CanRun: u.canCall(e),
+		MCP: u.mcpEndpointStanding(r.Context(), e),
 	}
 	if l := v.StaleLine(); l != nil {
 		s := &staleView{Target: l.Target}
@@ -258,6 +269,10 @@ type answerView struct {
 	Rows       [][]string `json:"rows"`
 	// Error is the API's own words for a refusal.
 	Error string `json:"error"`
+	// Code names a refusal that is the installation's and not the caller's:
+	// "engine_key_refused" when the API did not accept the ENGINE's key, so
+	// nobody reads its "unauthorized" as their own token being wrong.
+	Code string `json:"code"`
 }
 
 // epRunFailure is why a call brought nothing back, as a code: the console's own failures by kind, anything
@@ -300,7 +315,7 @@ func (u *UI) apiEndpointCall(w http.ResponseWriter, r *http.Request) {
 		dataFail(w, status, msg)
 		return
 	}
-	if !u.canRun(e.API) {
+	if !u.canCall(e) {
 		dataFail(w, http.StatusForbidden, codeForbidden)
 		return
 	}
@@ -320,6 +335,7 @@ func (u *UI) apiEndpointCall(w http.ResponseWriter, r *http.Request) {
 	out := answerView{Status: a.Status, StatusText: http.StatusText(a.Status), Cache: a.Cache, Millis: a.Millis,
 		Received: a.Received, Truncated: a.Truncated, Error: a.Error, Columns: append([]string{}, a.Columns...),
 		Rows: make([][]string, 0, len(a.Rows))}
+	out.Code = u.engineKeyRefused(syncKindAPI, e.API, a.Status)
 	for _, row := range a.Rows {
 		cells := make([]string, 0, len(row))
 		for _, c := range row {

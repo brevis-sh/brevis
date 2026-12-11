@@ -651,6 +651,14 @@ opens that service's token list and no other, so a leaked one cannot read
 another service's token hashes or confirm a revocation for it. The engine stores
 nothing for it: changing `BREVIS_INTERNAL_TOKEN` changes every credential.
 
+The other direction needs no command: what the ENGINE presents when it calls a
+service (Try it, the MCP tools of `endpoints` and `ingest`) is
+`HMAC-SHA256(BREVIS_INTERNAL_TOKEN, call|kind|owner)`, never the value above,
+and the service learns its hash as the entry `engine` of the list it syncs.
+Rotating `BREVIS_INTERNAL_TOKEN` therefore also changes what the engine calls
+with: its calls to a service answer 401 until that service, restarted with its
+new credential, syncs again (30 seconds at most).
+
 ---
 
 ## `brevis version`
@@ -905,6 +913,12 @@ afterwards.
 | `BREVIS_LOG_LEVEL` | `info` | |
 | `BREVIS_SHUTDOWN_TIMEOUT_SECONDS` | `15` | an integer; a non-numeric value is a boot error |
 | `BREVIS_BRAND_FILE` | `brand.yaml` | visual identity; absent = the default |
+| `BREVIS_ENDPOINTS_URLS` | — | where each `brevis-sql-api` answers, as `api=url` pairs: what the console's Try it and the MCP tools of the `endpoints` group call ([`ENDPOINTS.md`](ENDPOINTS.md#in-the-console)). Never taken from a manifest |
+| `BREVIS_ENDPOINTS_TENANT` | — | the tenant those calls read as when the engine calls with its own credential (derived from `BREVIS_INTERNAL_TOKEN`, with no `BREVIS_ENDPOINTS_KEY`): letters, digits and `_.:-`, at most 128. Unset, the engine calls only endpoints declared `tenant: none`. A boot error beside `BREVIS_ENDPOINTS_KEY` or without `BREVIS_INTERNAL_TOKEN` |
+| `BREVIS_ENDPOINTS_KEY` | — | a key of those APIs, sent as the bearer instead of the engine's own credential; the calls read as that key's tenant. Set it only for an API whose keys are not this engine's |
+| `BREVIS_GATEWAY_URLS` | — | where each gateway accepts events, as `gateway=url` pairs: what the MCP tools of the `ingest` group post to ([`MCP.md`](MCP.md#streams-as-tools)). Never taken from a manifest |
+| `BREVIS_GATEWAY_KEY` | — | a key those gateways accept, sent as the bearer instead of the engine's own credential. Unset with `BREVIS_INTERNAL_TOKEN` set, the engine derives one per gateway and a gateway that syncs its keys from this engine (`tokens_from`) accepts it with nothing else to set. Set it only for a gateway whose keys are a list of its own |
+| `BREVIS_MCP_FILE` | — | the `mcp.yml` that switches on `POST /mcp` and says which groups of tools it serves ([`MCP.md`](MCP.md)). Unset, `/mcp` is a 404; a file that is wrong is a boot error |
 | `BREVIS_UI_URL` | — | the base of the run's link in an alert |
 | `BREVIS_SLACK_WEBHOOK` | — | where the definitive-failure alert goes. Empty = nobody is told |
 
@@ -931,7 +945,7 @@ flagged as stale.
 
 | variable | |
 |---|---|
-| `BREVIS_INTERNAL_TOKEN` | 32+ characters, no surrounding whitespace (`openssl rand -base64 48`). Switches on `POST /api/internal/tokens`; unset, that endpoint is a 404. Each service presents its own credential derived from it ([`brevis internal-token`](#brevis-internal-token)). Helm: `internalTokenSecret` (a Secret with key `token`). Also switches on `POST /api/internal/publish`, where those services publish themselves |
+| `BREVIS_INTERNAL_TOKEN` | 32+ characters, no surrounding whitespace (`openssl rand -base64 48`). Switches on `POST /api/internal/tokens`; unset, that endpoint is a 404. Each service presents its own credential derived from it ([`brevis internal-token`](#brevis-internal-token)). Helm: `internalTokenSecret` (a Secret with key `token`). Also switches on `POST /api/internal/publish`, where those services publish themselves. It is also what the engine derives its own credential from when it calls a service (`BREVIS_ENDPOINTS_URLS`, `BREVIS_GATEWAY_URLS`): each service's list carries the entry `engine` for it |
 | `BREVIS_UNPUBLISH_AFTER` | How long a published gateway or SQL API may show no sign of life (no token sync, no metrics scrape) before the engine unpublishes it: a duration of at least `1h`, or `off`. Default `24h`. Counted only over the engine's own unbroken watch; nothing is removed while no service shows a sign of life, nor while more than half look gone at once. A service removed this way publishes again on its next sync. A service with no `tokens_from` (published by the CLI) is never removed |
 
 The services point at the engine with `listen.auth.tokens_from` and
