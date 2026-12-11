@@ -16,7 +16,7 @@ The engine's tag is `vX.Y.Z`, with no prefix; the SDK's carries `sdk/`.
 
 ---
 
-## [Unreleased]
+## [0.51.0] — 2026-12-11
 
 ### Added: a revoked token can be deleted
 
@@ -24,6 +24,10 @@ The engine's tag is `vX.Y.Z`, with no prefix; the SDK's carries `sdk/`.
 - **Only a revoked token is deleted.** One in force answers `409 token_not_revoked`: ending a credential stays a revoke, asked for by name. The dialog asks once and nothing is typed, because a dead token breaks nobody.
 - **The record moves to the event log.** `token.deleted` is written in the same transaction, with the token's name, kind, owner, tenant, scopes, when it was revoked and who deleted it. After a delete that is the only place the console says the token existed.
 - **No service is told.** A revoked token was already out of the list a gateway or an API syncs, so a delete moves no version and nobody refetches. The route is not an MCP tool.
+
+### Changed: dependencies
+
+- `pgx` 5.13.0, `goose` 3.30.2, `prometheus/common` 0.74.0 and OpenTelemetry 1.48.0, minor and patch updates with no change in what the engine does.
 
 ## [0.50.0] — 2026-12-10
 
