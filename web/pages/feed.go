@@ -83,6 +83,8 @@ func eventSentence(k evkind.Kind) i18n.Msg {
 		return i18n.M("event.token.rotated")
 	case evkind.TokenRevoked:
 		return i18n.M("event.token.revoked")
+	case evkind.TokenDeleted:
+		return i18n.M("event.token.deleted")
 	}
 	return i18n.Msg{}
 }

@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { postJSON } from "./client";
+import { deleteJSON, postJSON } from "./client";
 
 // The Tokens page's wire shapes (internal/api/tokens_api.go). A secret is in the answer of a create or a
 // rotate and nowhere else: callers keep it in component state only, never in the query cache.
@@ -43,7 +43,7 @@ export type TokensList = {
 export type NewToken = { name: string; kind: ServiceKind; owner: string; tenant: string } | { name: string; kind: "mcp"; scopes: Scope[] };
 export type Issued = { token: TokenView; secret: string };
 
-/** The three writes. Each refreshes the list; the secret of a create or rotate is returned to the caller alone. */
+/** The four writes. Each refreshes the list; the secret of a create or rotate is returned to the caller alone. */
 export function useTokenWrites() {
   const qc = useQueryClient();
   const done = () => void qc.invalidateQueries({ queryKey: ["tokens"] });
@@ -54,5 +54,7 @@ export function useTokenWrites() {
     create: useMutation({ ...opts, mutationFn: (b: NewToken) => postJSON<Issued>("/api/tokens", b) }),
     rotate: useMutation({ ...opts, mutationFn: (v: { id: string; graceSeconds: number }) => postJSON<Issued>(`/api/tokens/${encodeURIComponent(v.id)}/rotate`, { graceSeconds: v.graceSeconds }) }),
     revoke: useMutation({ ...opts, mutationFn: (id: string) => postJSON<{ token: TokenView }>(`/api/tokens/${encodeURIComponent(id)}/revoke`, {}) }),
+    /** Only a revoked token: the server refuses one in force (token_not_revoked). */
+    remove: useMutation({ ...opts, mutationFn: (id: string) => deleteJSON(`/api/tokens/${encodeURIComponent(id)}`) }),
   };
 }

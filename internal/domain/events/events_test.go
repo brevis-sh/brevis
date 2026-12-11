@@ -21,6 +21,7 @@ func TestEveryKindBelongsToASource(t *testing.T) {
 		TokenCreated:         FromToken,
 		TokenRotated:         FromToken,
 		TokenRevoked:         FromToken,
+		TokenDeleted:         FromToken,
 	}
 	if len(Kinds) != len(want) {
 		t.Errorf("Kinds has %d, the table %d: a kind was added without a source, or the reverse", len(Kinds), len(want))

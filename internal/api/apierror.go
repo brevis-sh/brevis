@@ -51,8 +51,9 @@ const (
 	// The Tokens page (tokens_api.go).
 	codeTokensNeedLogin apiCode = "tokens_need_login" // an open console has no operator to answer for a token
 	codeTokenNotFound   apiCode = "token_not_found"
-	codeTokenRevoked    apiCode = "token_revoked" // rotating a token that was revoked
-	codeTokenInvalid    apiCode = "token_invalid" // a name, kind, owner, tenant or grace the request may not have
+	codeTokenRevoked    apiCode = "token_revoked"     // rotating a token that was revoked
+	codeTokenNotRevoked apiCode = "token_not_revoked" // deleting a token that is still in force
+	codeTokenInvalid    apiCode = "token_invalid"     // a name, kind, owner, tenant or grace the request may not have
 	// Service-facing only (POST /api/internal/publish); the console never sees it.
 	codeManifestStale apiCode = "manifest_stale" // a replica started later already published
 

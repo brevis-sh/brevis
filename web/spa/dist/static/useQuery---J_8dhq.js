@@ -1,0 +1,1 @@
+import{O as e,k as t}from"./errors-CVohSCuT.js";function n(n,r){return e(n,t,r)}export{n as t};

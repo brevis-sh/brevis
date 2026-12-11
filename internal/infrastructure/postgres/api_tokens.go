@@ -18,6 +18,8 @@ import (
 var (
 	ErrTokenNotFound = errors.New("token not found")
 	ErrTokenRevoked  = errors.New("token revoked")
+	// ErrTokenNotRevoked: a delete of a token that is still in force.
+	ErrTokenNotRevoked = errors.New("token not revoked")
 )
 
 // APITokenRepo stores the bearer tokens of gateways and SQL APIs. Only the
@@ -176,16 +178,22 @@ func (r *APITokenRepo) Rotate(ctx context.Context, id string, grace time.Duratio
 	return tok, secret, tx.Commit(ctx)
 }
 
-// notFoundOrRevoked tells why an update that touched no row did.
+// notFoundOrRevoked tells why an update of a token in force touched no row.
 func (r *APITokenRepo) notFoundOrRevoked(ctx context.Context, tx pgx.Tx, id string, err error) error {
+	return whyNoToken(ctx, tx, id, err, ErrTokenRevoked)
+}
+
+// whyNoToken tells why a statement that names a token by id and by its state
+// touched no row: the id names none, or one in the other state (other).
+func whyNoToken(ctx context.Context, tx pgx.Tx, id string, err, other error) error {
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return err
 	}
-	var revoked bool
-	if tx.QueryRow(ctx, `SELECT revoked_at IS NOT NULL FROM api_tokens WHERE id = $1`, id).Scan(&revoked) != nil {
+	var exists bool
+	if tx.QueryRow(ctx, `SELECT true FROM api_tokens WHERE id = $1`, id).Scan(&exists) != nil {
 		return ErrTokenNotFound
 	}
-	return ErrTokenRevoked
+	return other
 }
 
 // Revoke ends a token. Revoking one already revoked changes nothing and
@@ -206,6 +214,32 @@ func (r *APITokenRepo) Revoke(ctx context.Context, id, actor string) error {
 		return nil
 	}
 	if err := recordEvent(ctx, tx, events.TokenRevoked, tok.ID, actor, tokenDetail(tok)); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+// Delete removes a revoked token for good. One in force is not deleted: it
+// is revoked first, so that ending a credential is always said by name. The
+// row was already out of every list a service syncs, so no version moves;
+// what remains of the token is the event written here.
+func (r *APITokenRepo) Delete(ctx context.Context, id, actor string) error {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	tok, err := scanToken(tx.QueryRow(ctx, `
+		DELETE FROM api_tokens WHERE id = $1 AND revoked_at IS NOT NULL RETURNING `+tokenColumns, id))
+	if err != nil {
+		return whyNoToken(ctx, tx, id, err, ErrTokenNotRevoked)
+	}
+	detail := tokenDetail(tok)
+	if tok.Tenant != "" {
+		detail["tenant"] = tok.Tenant
+	}
+	detail["revokedAt"] = tok.RevokedAt.UTC().Format(time.RFC3339)
+	if err := recordEvent(ctx, tx, events.TokenDeleted, tok.ID, actor, detail); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)

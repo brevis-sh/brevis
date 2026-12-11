@@ -960,6 +960,20 @@ paths:
         "200": {description: Revoked, content: {application/json: {schema: {type: object, properties: {token: {$ref: "#/components/schemas/Token"}}}}}}
         "404": {$ref: "#/components/responses/Error"}
         "409": {$ref: "#/components/responses/Error"}
+  /api/tokens/{id}:
+    delete:
+      tags: [tokens]
+      operationId: deleteToken
+      summary: "Delete a revoked token"
+      description: >-
+        Removes the token for good; the event `token.deleted` keeps what it was and who removed it.
+        Only a revoked token is deleted: one in force answers 409 `token_not_revoked`.
+      parameters: [{$ref: "#/components/parameters/TokenID"}]
+      requestBody: {required: true, content: {application/json: {schema: {type: object, additionalProperties: false}}}}
+      responses:
+        "204": {description: Deleted}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
   /api/internal/tokens:
     post:
       tags: [tokens]

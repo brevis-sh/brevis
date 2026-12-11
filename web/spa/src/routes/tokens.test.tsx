@@ -22,11 +22,21 @@ const list = (tokens: TokenView[], syncs: TokensList["syncs"] = [live], silent: 
 
 let tokens: () => TokensList;
 let posts: { path: string; body: unknown }[];
+let deletes: { path: string; type: string | undefined; body: unknown }[];
+// What the server answers a DELETE: 204 by default, or a refusal with its code.
+let refuseDelete: { status: number; error: string } | null;
 
 beforeEach(() => {
   posts = [];
+  deletes = [];
+  refuseDelete = null;
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
     let body: unknown = {};
+    if (init?.method === "DELETE") {
+      deletes.push({ path: url, type: (init.headers as Record<string, string>)["Content-Type"], body: JSON.parse(String(init.body ?? "null")) });
+      if (refuseDelete) return { status: refuseDelete.status, ok: false, redirected: false, json: async () => ({ error: refuseDelete!.error }) } as Response;
+      return { status: 204, ok: true, redirected: false, json: async () => { throw new Error("a 204 has no body"); } } as unknown as Response;
+    }
     if (init?.method === "POST") {
       posts.push({ path: url, body: JSON.parse(String(init.body ?? "null")) });
       body = url.endsWith("/revoke") ? { token: token({ revokedAt: "2026-02-01T00:00:00Z" }) } : { token: token({ id: "t2" }), secret: SECRET };
@@ -172,11 +182,74 @@ describe("Tokens screen", () => {
     await waitFor(() => expect(document.activeElement).toBe(menu));
   });
 
-  it("a revoked token has no actions menu", async () => {
+  it("a revoked token's menu offers Delete and nothing else", async () => {
     tokens = () => list([token({ revokedAt: "2026-02-01T00:00:00Z" })]);
     renderApp(<TokensRoute />, { at: "/tokens" });
     await screen.findByText("ci");
-    expect(screen.queryByLabelText("[tokens.actions]")).toBeNull();
+    fireEvent.click(screen.getByLabelText("[tokens.actions]"));
+    expect(screen.getByRole("button", { name: "[tokens.delete]" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "[tokens.rotate]" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "[tokens.revoke]" })).toBeNull();
+  });
+
+  it("a token in force is not offered Delete", async () => {
+    tokens = () => list([token()]);
+    renderApp(<TokensRoute />, { at: "/tokens" });
+    await screen.findByText("ci");
+    fireEvent.click(screen.getByLabelText("[tokens.actions]"));
+    expect(screen.getByRole("button", { name: "[tokens.revoke]" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "[tokens.delete]" })).toBeNull();
+  });
+
+  it("deleting a revoked token asks once, names it by its prefix, and the row leaves", async () => {
+    tokens = () => list([token({ revokedAt: "2026-02-01T00:00:00Z" }), token({ id: "t2", name: "prod", prefix: "brv_zzzz9999" })]);
+    renderApp(<TokensRoute />, { at: "/tokens" });
+    await screen.findByText("ci");
+
+    fireEvent.click(screen.getAllByLabelText("[tokens.actions]").find((b) => b.closest("tr")!.textContent!.includes("ci"))!);
+    fireEvent.click(screen.getByRole("button", { name: "[tokens.delete]" }));
+    const dialog = (await screen.findByText("[tokens.delete.title]")).closest("dialog")!;
+    // Which token: the name is in the title, the prefix in the body. Nothing to type -- the token is already dead.
+    expect(within(dialog).getByText("brv_abcd1234")).toBeTruthy();
+    expect(within(dialog).getByText("[tokens.delete.lead]")).toBeTruthy();
+    expect(dialog.querySelector("input")).toBeNull();
+    expect(deletes).toEqual([]);
+
+    tokens = () => list([token({ id: "t2", name: "prod", prefix: "brv_zzzz9999" })]);
+    fireEvent.click(within(dialog).getByRole("button", { name: "[tokens.delete.submit]" }));
+    // application/json with {}: the only shape the server takes from the console (CSRF).
+    await waitFor(() => expect(deletes).toEqual([{ path: "/api/tokens/t1", type: "application/json", body: {} }]));
+    await waitFor(() => expect(screen.queryByText("ci")).toBeNull());
+    expect(screen.getByText("prod")).toBeTruthy();
+    expect(screen.queryByText("[tokens.delete.title]")).toBeNull();
+    expect(posts).toEqual([]);
+  });
+
+  it("clicking Delete twice deletes once", async () => {
+    tokens = () => list([token({ revokedAt: "2026-02-01T00:00:00Z" })]);
+    renderApp(<TokensRoute />, { at: "/tokens" });
+    await screen.findByText("ci");
+    fireEvent.click(screen.getByLabelText("[tokens.actions]"));
+    fireEvent.click(screen.getByRole("button", { name: "[tokens.delete]" }));
+    const submit = await screen.findByRole("button", { name: "[tokens.delete.submit]" });
+    fireEvent.click(submit);
+    fireEvent.click(submit);
+    await waitFor(() => expect(deletes.length).toBeGreaterThan(0));
+    await act(async () => { await Promise.resolve(); });
+    expect(deletes).toHaveLength(1);
+  });
+
+  it("a delete the server refuses is said in the dialog, and the row stays", async () => {
+    tokens = () => list([token({ revokedAt: "2026-02-01T00:00:00Z" })]);
+    refuseDelete = { status: 409, error: "token_not_revoked" };
+    renderApp(<TokensRoute />, { at: "/tokens" });
+    await screen.findByText("ci");
+    fireEvent.click(screen.getByLabelText("[tokens.actions]"));
+    fireEvent.click(screen.getByRole("button", { name: "[tokens.delete]" }));
+    fireEvent.click(await screen.findByRole("button", { name: "[tokens.delete.submit]" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("[error.token_not_revoked]");
+    expect(screen.getByText("[tokens.delete.title]")).toBeTruthy();
+    expect(screen.getByText("ci")).toBeTruthy();
   });
 
   it("a token whose service has no live replica says nobody fetched it", async () => {

@@ -21,7 +21,7 @@ const field = "h-8 w-full rounded-card border border-line bg-surface px-2.5 text
 const GRACES = [0, 3600, 86400, 604800] as const;
 const FORM = "token-form";
 
-type View = { is: "create" } | { is: "rotate"; token: TokenView } | { is: "revoke"; token: TokenView } | { is: "secret"; name: string; secret: string };
+type View = { is: "create" } | { is: "rotate"; token: TokenView } | { is: "revoke"; token: TokenView } | { is: "delete"; token: TokenView } | { is: "secret"; name: string; secret: string };
 
 function Field({ id, label, children }: { id: string; label: string; children: React.ReactNode }) {
   return (
@@ -151,6 +151,18 @@ function RevokeForm({ name, typed, onType, onSubmit }: { name: string; typed: st
   );
 }
 
+// Deleting asks once and nothing is typed: only a revoked token gets here, and a dead token breaks nobody.
+// The prefix is what tells two tokens of one name apart.
+function DeleteForm({ prefix, onSubmit }: { prefix: string; onSubmit: () => void }) {
+  const { t } = useT();
+  return (
+    <form id={FORM} onSubmit={(e) => (e.preventDefault(), onSubmit())}>
+      <p className="mb-3 text-[0.82rem] text-muted">{t("tokens.delete.lead")}</p>
+      <p className="font-mono text-[12px] text-ink">{prefix}</p>
+    </form>
+  );
+}
+
 // The only place the secret is held: this component's props, from the answer of the write to the close.
 function Secret({ secret }: { secret: string }) {
   const { t } = useT();
@@ -221,8 +233,13 @@ function RowMenu({ tk, onPick }: { tk: TokenView; onPick: (v: View) => void }) {
         <span aria-hidden="true">⋯</span>
       </summary>
       <div ref={panel} className="fixed z-40 w-36 rounded-card border border-line bg-surface py-1 text-left shadow-warm">
-        <button type="button" className={`${item} text-ink`} onClick={() => pick({ is: "rotate", token: tk })}>{t("tokens.rotate")}</button>
-        <button type="button" className={`${item} text-state-failed`} onClick={() => pick({ is: "revoke", token: tk })}>{t("tokens.revoke")}</button>
+        {/* A revoked token has one thing left to do with it; one in force is never deleted, it is revoked. */}
+        {tk.revokedAt ? (
+          <button type="button" className={`${item} text-state-failed`} onClick={() => pick({ is: "delete", token: tk })}>{t("tokens.delete")}</button>
+        ) : <>
+          <button type="button" className={`${item} text-ink`} onClick={() => pick({ is: "rotate", token: tk })}>{t("tokens.rotate")}</button>
+          <button type="button" className={`${item} text-state-failed`} onClick={() => pick({ is: "revoke", token: tk })}>{t("tokens.revoke")}</button>
+        </>}
       </div>
     </details>
   );
@@ -285,7 +302,7 @@ export default function TokensRoute() {
   const silent = list?.silent ?? [];
   const ents = metrics.data?.entities ?? [];
   const others = ents.filter((e) => e.token === "env" || e.token === "unknown");
-  const failed = w.create.error ?? w.rotate.error ?? w.revoke.error;
+  const failed = w.create.error ?? w.rotate.error ?? w.revoke.error ?? w.remove.error;
 
   let title = t("tokens.new");
   let body: React.ReactNode = null;
@@ -304,6 +321,11 @@ export default function TokensRoute() {
     title = t("tokens.revoke.title", { name: tk.name });
     body = <RevokeForm name={tk.name} typed={typed} onType={setTyped} onSubmit={() => once((done) => w.revoke.mutate(tk.id, { onSuccess: close, onSettled: done }))} />;
     foot = <>{cancel}<button type="submit" form={FORM} className={buttonClass("danger")} disabled={w.revoke.isPending || typed.trim() !== tk.name}>{t("tokens.revoke.submit")}</button></>;
+  } else if (view?.is === "delete") {
+    const tk = view.token;
+    title = t("tokens.delete.title", { name: tk.name });
+    body = <DeleteForm prefix={tk.prefix} onSubmit={() => once((done) => w.remove.mutate(tk.id, { onSuccess: close, onSettled: done }))} />;
+    foot = <>{cancel}<button type="submit" form={FORM} className={buttonClass("danger")} disabled={w.remove.isPending}>{t("tokens.delete.submit")}</button></>;
   } else if (view?.is === "secret") {
     title = t("tokens.secret.title", { name: view.name });
     body = <Secret secret={view.secret} />;
@@ -357,7 +379,7 @@ export default function TokensRoute() {
               <Td cls="text-[12.5px] max-[960px]:hidden">{tk.lastUsedAt ? <ShortStamp at={tk.lastUsedAt} /> : <span className="text-faint">{t("tokens.never")}</span>}</Td>
               <Td cls="max-[1180px]:hidden"><Spark snap={metrics.data} e={ents.find((e) => e.token === tk.id)} /></Td>
               <Td cls="text-[12.5px]"><State tk={tk} syncs={list?.syncs ?? []} /></Td>
-              <Td edge="last" cls="text-right whitespace-nowrap">{!tk.revokedAt && <RowMenu tk={tk} onPick={open} />}</Td>
+              <Td edge="last" cls="text-right whitespace-nowrap"><RowMenu tk={tk} onPick={open} /></Td>
             </tr>
           ))}
         </Table>

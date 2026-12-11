@@ -28,6 +28,7 @@ const KEY: Record<string, string> = {
   // The Tokens page.
   tokens_need_login: "error.tokens_need_login",
   token_not_found: "error.token_not_found",
+  token_not_revoked: "error.token_not_revoked",
   token_revoked: "error.token_revoked",
   token_invalid: "error.token_invalid",
   // Try it on an endpoint.

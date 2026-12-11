@@ -276,6 +276,12 @@ starts while it is down starts with its environment keys only (never open) and
 refuses console keys until the first refresh, which it waits up to 5 seconds
 for before serving.
 
+A revoked key stays on the Tokens page until somebody deletes it there: its
+row's menu has that one action left. Deleting changes nothing for the gateway,
+which dropped the key when it was revoked; the event log keeps that it
+existed, whose it was and who removed it. A key in force is not deleted, it
+is revoked first.
+
 **`keys_from` keeps working in this release. The next release deprecates it,
 targeted for January 2027**; nothing warns about it yet.
 
