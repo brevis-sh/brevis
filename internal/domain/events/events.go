@@ -24,6 +24,7 @@ const (
 	TokenCreated Kind = "token.created"
 	TokenRotated Kind = "token.rotated"
 	TokenRevoked Kind = "token.revoked"
+	TokenDeleted Kind = "token.deleted"
 )
 
 // Source is where an event comes from, which is what the feed filters by.
@@ -55,6 +56,7 @@ var sources = map[Kind]Source{
 	TokenCreated: FromToken,
 	TokenRotated: FromToken,
 	TokenRevoked: FromToken,
+	TokenDeleted: FromToken,
 }
 
 // Kinds is every kind this version knows, in a fixed order.
@@ -63,7 +65,7 @@ var Kinds = []Kind{
 	RunStarted, RunSucceeded, RunFailed, RunCanceled,
 	StreamPublished, GatewayUnpublished,
 	EndpointsPublished, EndpointsUnpublished,
-	TokenCreated, TokenRotated, TokenRevoked,
+	TokenCreated, TokenRotated, TokenRevoked, TokenDeleted,
 }
 
 // SourceOf is the source of k. A kind this version does not know -- written

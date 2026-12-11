@@ -605,3 +605,96 @@ func TestTheEngineAuthenticatesAnMCPTokenFromTheTable(t *testing.T) {
 		t.Errorf("after the revoke: err = %v; want ErrNoToken", err)
 	}
 }
+
+// A REVOKED TOKEN CAN BE DELETED, AND ONLY A REVOKED ONE. The row goes for
+// good; what remains is the event, which says what the token was and who
+// removed it. One in force is not deleted: ending a credential is always a
+// revoke, said by name.
+func TestOnlyARevokedTokenIsDeletedAndTheEventKeepsWhatItWas(t *testing.T) {
+	ctx := context.Background()
+	pool := apiTokensDB(t)
+	if _, err := pool.Exec(ctx, `DELETE FROM events WHERE kind LIKE 'token.%'`); err != nil {
+		t.Fatal(err)
+	}
+	repo := postgres.NewAPITokenRepo(pool)
+	tok, secret, _ := repo.Create(ctx, "ci", "endpoints", "sales", "acme", "costa")
+	kept, _, _ := repo.Create(ctx, "prod", "endpoints", "sales", "acme", "costa")
+
+	if err := repo.Delete(ctx, tok.ID, "ana"); err != postgres.ErrTokenNotRevoked {
+		t.Fatalf("deleting a token in force = %v; want ErrTokenNotRevoked", err)
+	}
+	if all, _ := repo.List(ctx); len(all) != 2 {
+		t.Fatalf("a refused delete left %d tokens; want 2", len(all))
+	}
+	if err := repo.Revoke(ctx, tok.ID, "costa"); err != nil {
+		t.Fatal(err)
+	}
+	// A revoked token is already out of the list a service holds, so a
+	// delete gives no service a reason to fetch again.
+	before, _, _ := repo.Active(ctx, "endpoints", "sales")
+	if err := repo.Delete(ctx, tok.ID, "ana"); err != nil {
+		t.Fatalf("deleting a revoked token = %v", err)
+	}
+	if after, _, _ := repo.Active(ctx, "endpoints", "sales"); after != before {
+		t.Error("the delete changed the version the service syncs")
+	}
+	all, err := repo.List(ctx)
+	if err != nil || len(all) != 1 || all[0].ID != kept.ID {
+		t.Errorf("list = %+v, %v; want only the token that was not deleted", all, err)
+	}
+	if err := repo.Delete(ctx, tok.ID, "ana"); err != postgres.ErrTokenNotFound {
+		t.Errorf("deleting twice = %v; want ErrTokenNotFound", err)
+	}
+	if err := repo.Delete(ctx, "tok_missing", "ana"); err != postgres.ErrTokenNotFound {
+		t.Errorf("deleting a missing token = %v; want ErrTokenNotFound", err)
+	}
+
+	var n int
+	var subject, actor, detail string
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM events WHERE kind = 'token.deleted'`).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("%d token.deleted events, %v; want one", n, err)
+	}
+	if err := pool.QueryRow(ctx, `SELECT subject, actor, detail::text FROM events WHERE kind = 'token.deleted'`).
+		Scan(&subject, &actor, &detail); err != nil {
+		t.Fatal(err)
+	}
+	if subject != tok.ID || actor != "ana" {
+		t.Errorf("subject %q actor %q; want %q by ana", subject, actor, tok.ID)
+	}
+	for _, want := range []string{`"name": "ci"`, `"kind": "endpoints"`, `"owner": "sales"`, `"tenant": "acme"`, `"revokedAt": "`} {
+		if !strings.Contains(detail, want) {
+			t.Errorf("detail %s lacks %s", detail, want)
+		}
+	}
+	if strings.Contains(detail, secret) || strings.Contains(detail, tok.Prefix) {
+		t.Errorf("detail %s carries the secret or its prefix", detail)
+	}
+}
+
+// The scopes of an mcp token are what it was allowed to do: the record of a
+// deleted one says so.
+func TestADeletedMCPTokensEventKeepsItsScopes(t *testing.T) {
+	ctx := context.Background()
+	pool := apiTokensDB(t)
+	if _, err := pool.Exec(ctx, `DELETE FROM events WHERE kind LIKE 'token.%'`); err != nil {
+		t.Fatal(err)
+	}
+	repo := postgres.NewAPITokenRepo(pool)
+	tok, _, err := repo.CreateMCP(ctx, "agent", []string{"runs", "sql"}, "costa")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.Revoke(ctx, tok.ID, "costa"); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.Delete(ctx, tok.ID, "costa"); err != nil {
+		t.Fatal(err)
+	}
+	var detail string
+	if err := pool.QueryRow(ctx, `SELECT detail::text FROM events WHERE kind = 'token.deleted'`).Scan(&detail); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(detail, `"runs"`) || !strings.Contains(detail, `"sql"`) {
+		t.Errorf("detail %s lacks the scopes", detail)
+	}
+}
