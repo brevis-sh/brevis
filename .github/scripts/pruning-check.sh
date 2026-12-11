@@ -295,11 +295,19 @@ run check "pubsub" \
 # io/gocloud/s3 that the CONSUMER makes, so a step writing to a local
 # warehouse does not compile the S3 blob driver. If s3blob shows up here, the
 # module started importing it for everyone.
+#
+# 2026-12-11: 706 packages in CI, and the ceiling goes from 690 to 734. No new
+# module came in. sdk/go.mod moved nine requirements forward, and the graph
+# under this consumer moved with them: goccy/go-json 0.10.6 -> 0.12.0 split
+# its internals into ten more packages (Arrow reads JSON through it), and
+# smithy-go, klauspost and arrow-go added the rest. What was bought: the
+# current BigQuery, Storage, AWS SDK, pgx and MySQL drivers in the sdk. The
+# headroom is the same ~four percent.
 run check "iceberg" \
   "	\"$MODULO/iceberg\"" \
   "_ = iceberg.Table{}" \
   "cloud.google.com/go/bigquery cloud.google.com/go/pubsub gocloud.dev/blob/s3blob" \
-  690 \
+  734 \
   "iceberg"
 
 exit $overall
