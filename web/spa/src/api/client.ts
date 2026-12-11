@@ -61,9 +61,18 @@ export async function getJSON<T>(path: string): Promise<T> {
 }
 
 /** POST a JSON body; resolves undefined on 204. A failure is an ApiError with the server's {"error"} code. */
-export async function postJSON<T>(path: string, body?: unknown, signal?: AbortSignal): Promise<T | undefined> {
+export function postJSON<T>(path: string, body?: unknown, signal?: AbortSignal): Promise<T | undefined> {
+  return writeJSON<T>("POST", path, body, signal);
+}
+
+/** A DELETE the way the server takes a write: with a JSON body, {} when there is nothing to say (CSRF). */
+export function deleteJSON<T = void>(path: string, signal?: AbortSignal): Promise<T | undefined> {
+  return writeJSON<T>("DELETE", path, {}, signal);
+}
+
+async function writeJSON<T>(method: "POST" | "DELETE", path: string, body?: unknown, signal?: AbortSignal): Promise<T | undefined> {
   const res = await fetch(path, {
-    method: "POST",
+    method,
     headers: { Accept: "application/json", ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
     body: body === undefined ? undefined : JSON.stringify(body),
     signal,
