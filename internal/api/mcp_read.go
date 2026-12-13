@@ -240,6 +240,8 @@ func mcpLogTail(res mcp.Result, args json.RawMessage, max int) mcp.Result {
 
 // mcpNoTool is every `GET /api/*` an agent has no tool for, and why. The
 // reason is the decision: a route is left out on purpose or not at all.
+//
+// #nosec G101 -- routes and reasons, not a credential
 var mcpNoTool = map[string]string{
 	"GET /api/session":      "the console's own session; an agent has a token, not one",
 	"GET /api/config":       "how the console draws itself",
