@@ -392,7 +392,7 @@ func TestAnInvalidMCPTokenRequestIsRefusedWithACode(t *testing.T) {
 	for name, body := range map[string]string{
 		"no scopes":            `{"name":"a","kind":"mcp"}`,
 		"empty scopes":         `{"name":"a","kind":"mcp","scopes":[]}`,
-		"unknown scope":        `{"name":"a","kind":"mcp","scopes":["runs","tokens"]}`,
+		"unknown scope":        `{"name":"a","kind":"mcp","scopes":["runs","secrets"]}`,
 		"scope twice":          `{"name":"a","kind":"mcp","scopes":["runs","runs"]}`,
 		"sql_write without it": `{"name":"a","kind":"mcp","scopes":["sql_write"]}`,
 		"with an owner":        `{"name":"a","kind":"mcp","owner":"intake","scopes":["runs"]}`,

@@ -251,9 +251,7 @@ var mcpNoTool = map[string]string{
 	"GET /api/events":       "a server-sent stream; /mcp has none",
 	"GET /api/openapi.json": "the API's description, for a client that is not an agent",
 
-	"GET /api/tokens":              "credentials are managed by people, in the console",
-	"GET /api/tokens/{id}/metrics": "credentials are managed by people, in the console",
-	"GET /api/metrics/tokens":      "credentials are managed by people, in the console",
+	"GET /api/metrics/tokens": "the console's chart of every token at once; get_token_metrics reads one",
 
 	"GET /api/sql/tree": "sql_tree reads /api/sql/state, which holds this and the connections",
 }

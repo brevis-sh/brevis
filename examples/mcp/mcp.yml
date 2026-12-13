@@ -23,6 +23,8 @@ tools:
   trigger: false
   schedule: false
   ingest: false
+  tokens: false
+  tokens_write: false   # needs tokens
 
 limits:
   max_response_bytes: 256KiB

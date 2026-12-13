@@ -18,16 +18,18 @@ type Group string
 // `tools:` in the MCP file: one vocabulary for what an installation offers and
 // what an agent may do.
 const (
-	GroupWorkflows Group = "workflows"
-	GroupRuns      Group = "runs"
-	GroupCatalog   Group = "catalog"
-	GroupStreams   Group = "streams"
-	GroupEndpoints Group = "endpoints"
-	GroupSQL       Group = "sql"
-	GroupSQLWrite  Group = "sql_write"
-	GroupTrigger   Group = "trigger"
-	GroupSchedule  Group = "schedule"
-	GroupIngest    Group = "ingest"
+	GroupWorkflows   Group = "workflows"
+	GroupRuns        Group = "runs"
+	GroupCatalog     Group = "catalog"
+	GroupStreams     Group = "streams"
+	GroupEndpoints   Group = "endpoints"
+	GroupSQL         Group = "sql"
+	GroupSQLWrite    Group = "sql_write"
+	GroupTrigger     Group = "trigger"
+	GroupSchedule    Group = "schedule"
+	GroupIngest      Group = "ingest"
+	GroupTokens      Group = "tokens"
+	GroupTokensWrite Group = "tokens_write"
 )
 
 // Groups is every group, in the order they are shown: what reads first, what
@@ -35,18 +37,20 @@ const (
 var Groups = []Group{
 	GroupWorkflows, GroupRuns, GroupCatalog, GroupStreams, GroupEndpoints,
 	GroupSQL, GroupSQLWrite, GroupTrigger, GroupSchedule, GroupIngest,
+	GroupTokens, GroupTokensWrite,
 }
 
 // errNoScope and the like say why a scope list is refused. The caller answers
 // one code for all of them; the difference is for a log and a test.
 var (
-	errNoScope       = errors.New("no scope")
-	errWriteNeedsSQL = errors.New("sql_write needs sql")
+	errNoScope          = errors.New("no scope")
+	errWriteNeedsSQL    = errors.New("sql_write needs sql")
+	errWriteNeedsTokens = errors.New("tokens_write needs tokens")
 )
 
 // CheckScopes answers a token's scopes in the groups' order, or why they are
-// not a token's: none, one that is not a group, one twice, or writing through
-// SQL without reading through it -- a write nobody could look at first.
+// not a token's: none, one that is not a group, one twice, or writing (SQL,
+// tokens) without reading the same thing -- a write nobody could look at first.
 func CheckScopes(scopes []string) ([]string, error) {
 	if len(scopes) == 0 {
 		return nil, errNoScope
@@ -64,6 +68,9 @@ func CheckScopes(scopes []string) ([]string, error) {
 	}
 	if seen[GroupSQLWrite] && !seen[GroupSQL] {
 		return nil, errWriteNeedsSQL
+	}
+	if seen[GroupTokensWrite] && !seen[GroupTokens] {
+		return nil, errWriteNeedsTokens
 	}
 	out := make([]string, 0, len(scopes))
 	for _, g := range Groups {

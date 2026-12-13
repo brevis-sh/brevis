@@ -21,6 +21,8 @@ tools:
   trigger: false     # trigger and cancel runs
   schedule: false    # pause and resume workflows
   ingest: false      # send events to streams
+  tokens: false      # list the API tokens, never their secrets
+  tokens_write: false # create, rotate and revoke API tokens; needs tokens
 
 limits:
   # The most one tool's answer may weigh: bytes, KiB or MiB, from 16KiB to

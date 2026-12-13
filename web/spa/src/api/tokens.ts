@@ -5,7 +5,7 @@ import { deleteJSON, postJSON } from "./client";
 // rotate and nowhere else: callers keep it in component state only, never in the query cache.
 
 /** What an mcp token may do, in the server's order (internal/mcp/groups.go: Groups). */
-export const SCOPES = ["workflows", "runs", "catalog", "streams", "endpoints", "sql", "sql_write", "trigger", "schedule", "ingest"] as const;
+export const SCOPES = ["workflows", "runs", "catalog", "streams", "endpoints", "sql", "sql_write", "trigger", "schedule", "ingest", "tokens", "tokens_write"] as const;
 export type Scope = (typeof SCOPES)[number];
 /** The kinds a service fetches; an mcp token is the engine's own and names no service. */
 export type ServiceKind = "gateway" | "endpoints";

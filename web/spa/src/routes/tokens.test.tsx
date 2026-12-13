@@ -284,7 +284,7 @@ describe("Tokens screen", () => {
 
     expect(screen.queryByLabelText("[tokens.field.owner]")).toBeNull();
     expect(screen.queryByLabelText("[tokens.field.tenant]")).toBeNull();
-    expect(screen.getAllByRole("checkbox")).toHaveLength(10);
+    expect(screen.getAllByRole("checkbox")).toHaveLength(12);
 
     // No scope, no token: the button is off and Enter does nothing.
     const submit = screen.getByRole("button", { name: "[tokens.create.submit]" }) as HTMLButtonElement;
@@ -299,6 +299,11 @@ describe("Tokens screen", () => {
     fireEvent.click(box("sql"));
     expect(box("sql_write").checked).toBe(false);
     fireEvent.click(box("sql_write"));
+    // So does managing tokens need listing them.
+    fireEvent.click(box("tokens_write"));
+    expect(box("tokens").checked).toBe(true);
+    fireEvent.click(box("tokens"));
+    expect(box("tokens_write").checked).toBe(false);
     fireEvent.click(box("runs"));
     expect(submit.disabled).toBe(false);
     fireEvent.click(submit);
@@ -339,7 +344,7 @@ describe("Tokens screen", () => {
     fireEvent.click(await screen.findByRole("button", { name: "[tokens.new]" }));
     fireEvent.change(screen.getByLabelText("[tokens.field.kind]"), { target: { value: "mcp" } });
     const off = screen.getAllByRole("checkbox").filter((c) => /\[tokens\.scope\.off\]/.test(c.closest("label")!.textContent ?? ""));
-    expect(off.map((c) => c.closest("label")!.textContent!.split("[")[0])).toEqual(["catalog", "streams", "endpoints", "sql_write", "trigger", "schedule", "ingest"]);
+    expect(off.map((c) => c.closest("label")!.textContent!.split("[")[0])).toEqual(["catalog", "streams", "endpoints", "sql_write", "trigger", "schedule", "ingest", "tokens", "tokens_write"]);
     // Marked, not locked: the file can turn a group on later, and the token would then reach it.
     expect(off.every((c) => !(c as HTMLInputElement).disabled)).toBe(true);
   });

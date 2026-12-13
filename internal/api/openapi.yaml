@@ -924,7 +924,7 @@ paths:
                 scopes:
                   type: array
                   uniqueItems: true
-                  description: "For mcp only, and at least one: the groups of MCP tools the token may call. sql_write needs sql."
+                  description: "For mcp only, and at least one: the groups of MCP tools the token may call. sql_write needs sql, and tokens_write needs tokens."
                   items: {$ref: "#/components/schemas/TokenScope"}
       responses:
         "201": {$ref: "#/components/responses/TokenSecret"}
@@ -1151,7 +1151,7 @@ components:
         previousUntil: {type: string, format: date-time}
     TokenScope:
       type: string
-      enum: [workflows, runs, catalog, streams, endpoints, sql, sql_write, trigger, schedule, ingest]
+      enum: [workflows, runs, catalog, streams, endpoints, sql, sql_write, trigger, schedule, ingest, tokens, tokens_write]
     Snapshot:
       type: object
       properties:

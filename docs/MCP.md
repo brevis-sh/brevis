@@ -44,13 +44,17 @@ ceiling, the audit trail, and these tools:
 | | `sql_describe` | a table's columns |
 | | `sql_query` | one statement, run by `brevis-sql serve` |
 | | `sql_cost` | what a statement would cost, without running it |
+| `tokens` | `list_tokens` | the API tokens: kind, owner, tenant, scopes, last use, never a secret |
+| | `get_token_metrics` | one token's live traffic per minute |
+| `tokens_write` | `create_token` | makes a token and answers its secret, once |
+| | `rotate_token` | gives a token a new secret and answers it, once |
+| | `revoke_token` | ends a token |
 
 **An agent reads what the console reads.** Every `GET /api/*` of the engine is
 one of these tools or is left out on purpose, with the reason beside it in
 `internal/api/mcp_read.go`, and a test fails when a route is added without
 that decision. Left out: the console's own plumbing (session, configuration,
-translations, palette), the event stream, and everything about tokens, which
-people manage. What the console has no route for (a connection's credentials,
+translations, palette) and the event stream. What the console has no route for (a connection's credentials,
 a file in your repository) no tool reaches either.
 
 `get_run_log` answers `{"totalLines", "omittedLines", "text"}`: the log is
@@ -79,6 +83,8 @@ tools:                  # a group that is absent is off
   trigger: false        # trigger and cancel runs
   schedule: false       # pause and resume workflows
   ingest: false         # send events to streams; needs BREVIS_GATEWAY_URLS
+  tokens: false         # list the API tokens, never their secrets
+  tokens_write: false   # create, rotate and revoke API tokens; needs tokens
 
 limits:
   max_response_bytes: 256KiB   # bytes, KiB or MiB; from 16KiB to 1MiB
@@ -96,7 +102,8 @@ names the key (`mcp.yml: tools.sqll: unknown group; ...`): a typo in a switch
 must read neither as off nor as on. The same goes for a group that cannot work
 here: `sql: true` without `BREVIS_SQL_SERVE_URL`, `endpoints: true` without
 `BREVIS_ENDPOINTS_URLS`, `ingest: true` without `BREVIS_GATEWAY_URLS`,
-`sql_write: true` without `sql: true`.
+`sql_write: true` without `sql: true`, `tokens_write: true` without
+`tokens: true`.
 
 Without `BREVIS_MCP_FILE` there is no MCP: `/mcp` answers 404.
 
@@ -114,8 +121,8 @@ not be a surprise.
 ## Mint a token
 
 In the console, **Tokens → New token → MCP**: a name and at least one scope.
-The scopes are the ten group names above. `sql_write` needs `sql` (a write
-nobody could look at first is refused). The secret is shown once.
+The scopes are the twelve group names above. `sql_write` needs `sql`, and
+`tokens_write` needs `tokens` (a write nobody could look at first is refused). The secret is shown once.
 
 An mcp token is rotated and revoked on the same page as a gateway's or an
 API's. The engine reads the list of live tokens every 30 seconds; a token
@@ -220,6 +227,32 @@ never creates or edits a workflow.
 
 Both groups are off in the example file above, and a token has them only if
 the operator ticks them.
+
+## Managing tokens
+
+`tokens` lists the API tokens of the gateways, the SQL APIs and `/mcp` itself;
+`tokens_write` creates, rotates and revokes them. Both are off in the example
+file above.
+
+- **A secret is answered once, by the call that made it**: `create_token` and
+  `rotate_token`. `list_tokens` never has one. A secret that was lost is not
+  read again, it is replaced: `rotate_token`.
+- **The agent sees that secret**, and so may whatever keeps its conversation.
+  Where that is not acceptable, create the token in the console.
+- **An mcp token hands out only scopes it holds.** Creating an `mcp` token with
+  another scope, or rotating one that has it, answers `token_scope_not_held`.
+  Any token may be revoked, the caller's own included.
+- **A token made this way outlives its maker.** Revoking an agent's token does
+  not revoke the ones it created; the overview's feed names who created each
+  (`mcp:<token name>`).
+- **`tokens_write` reaches beyond the caller's other scopes** for the other two
+  kinds: it can create a token for any gateway, and for any SQL API **as any
+  tenant**. Give it only to an agent you would trust with those.
+- **A revoked token stops managing tokens at once**, not within the 30 seconds
+  the rest of `/mcp` takes: these calls look it up again (`token_revoked`).
+- `rotate_token` requires `grace_seconds` (0, 3600, 86400 or 604800), how long
+  the old secret still works. There is no tool to delete a token: revoking ends
+  it, and deleting the row is done in the console.
 
 ## Endpoints as tools
 
