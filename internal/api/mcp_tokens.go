@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"slices"
 
 	"brevis.sh/brevis/internal/infrastructure/postgres"
 	"brevis.sh/brevis/internal/mcp"
@@ -104,9 +103,11 @@ func (u *UI) mcpTokensTools() []mcp.Tool {
 // token's scopes never change, so what is read here still holds when the
 // route runs.
 //
-// THE CALLER IS LOOKED UP AGAIN, in the table. /mcp knows its tokens from a
-// list up to 30 seconds old (mcp.TokensEvery), and in that time a token just
-// revoked could make itself a successor that nobody revoked.
+// THE CALLER'S SECRET IS LOOKED UP AGAIN, in the table, and must be the
+// token's current one. /mcp knows its tokens from a list up to 30 seconds old
+// (mcp.TokensEvery), and takes a replaced secret while its grace lasts: either
+// way, a secret somebody just revoked or rotated away could make itself a
+// successor, or rotate the token and take it back.
 func (u *UI) mcpTokenGuard(ctx context.Context, p mcp.Principal, args json.RawMessage) (*mcp.Result, error) {
 	if u.tokens == nil {
 		return nil, nil // the route answers this itself
@@ -115,13 +116,18 @@ func (u *UI) mcpTokenGuard(ctx context.Context, p mcp.Principal, args json.RawMe
 		text, _ := json.Marshal(map[string]string{"error": string(code)})
 		return &mcp.Result{Text: string(text), IsError: true, Status: status}, nil
 	}
+	current, err := u.tokens.CurrentMCP(ctx, p.TokenID, p.Hash)
+	if err != nil {
+		u.log.Error("mcp: looking the calling token up", "error", err)
+		return refuse(http.StatusInternalServerError, codeUnavailable)
+	}
+	if !current {
+		return refuse(http.StatusForbidden, "token_not_current")
+	}
 	toks, err := u.tokens.List(ctx)
 	if err != nil {
 		u.log.Error("mcp: listing the API tokens", "error", err)
 		return refuse(http.StatusInternalServerError, codeUnavailable)
-	}
-	if !slices.ContainsFunc(toks, func(t postgres.APIToken) bool { return t.ID == p.TokenID && t.RevokedAt == nil }) {
-		return refuse(http.StatusForbidden, codeTokenRevoked)
 	}
 	var in struct {
 		ID     string   `json:"id"`

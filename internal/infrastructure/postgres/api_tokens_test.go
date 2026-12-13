@@ -698,3 +698,37 @@ func TestADeletedMCPTokensEventKeepsItsScopes(t *testing.T) {
 		t.Errorf("detail %s lacks the scopes", detail)
 	}
 }
+
+// ONLY THE SECRET A TOKEN HAS NOW may hand out tokens: one a rotation replaced
+// is over for that, with a grace or without, and so is a revoked token's.
+func TestCurrentMCPIsTheLatestSecretOfALiveToken(t *testing.T) {
+	ctx := context.Background()
+	repo := postgres.NewAPITokenRepo(apiTokensDB(t))
+	tok, first, err := repo.CreateMCP(ctx, "agent", []string{"tokens"}, "ana")
+	if err != nil {
+		t.Fatal(err)
+	}
+	is := func(when, secret string, want bool) {
+		t.Helper()
+		got, err := repo.CurrentMCP(ctx, tok.ID, sha256.Sum256([]byte(secret)))
+		if err != nil || got != want {
+			t.Errorf("%s: current = %v, %v; want %v", when, got, err, want)
+		}
+	}
+	is("created", first, true)
+	_, second, err := repo.Rotate(ctx, tok.ID, time.Hour, "ana")
+	if err != nil {
+		t.Fatal(err)
+	}
+	is("the old one in its grace", first, false)
+	is("the new one", second, true)
+	_, third, err := repo.Rotate(ctx, tok.ID, 0, "ana")
+	if err != nil {
+		t.Fatal(err)
+	}
+	is("rotated away with no grace", second, false)
+	if err := repo.Revoke(ctx, tok.ID, "ana"); err != nil {
+		t.Fatal(err)
+	}
+	is("revoked", third, false)
+}

@@ -248,8 +248,10 @@ file above.
 - **`tokens_write` reaches beyond the caller's other scopes** for the other two
   kinds: it can create a token for any gateway, and for any SQL API **as any
   tenant**. Give it only to an agent you would trust with those.
-- **A revoked token stops managing tokens at once**, not within the 30 seconds
-  the rest of `/mcp` takes: these calls look it up again (`token_revoked`).
+- **Only a token's current secret manages tokens.** These calls look it up
+  again, so one that was revoked stops at once, not within the 30 seconds the
+  rest of `/mcp` takes, and one a rotation replaced stops too, even while its
+  grace lasts (`token_not_current`).
 - `rotate_token` requires `grace_seconds` (0, 3600, 86400 or 604800), how long
   the old secret still works. There is no tool to delete a token: revoking ends
   it, and deleting the row is done in the console.

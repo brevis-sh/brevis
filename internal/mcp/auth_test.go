@@ -87,6 +87,9 @@ func TestAuthAnswersWhoATokenIs(t *testing.T) {
 	if p.TokenID != "tok_1" || p.Name != "analyst" || strings.Join(p.Scopes, ",") != "runs,sql" {
 		t.Errorf("principal = %+v; want tok_1, analyst and its two scopes", p)
 	}
+	if p.Hash != sha256.Sum256([]byte(secretA)) {
+		t.Error("the principal does not carry the hash of the secret that was sent")
+	}
 	for name, bearer := range map[string]string{
 		"another secret": secretB,
 		"empty":          "",

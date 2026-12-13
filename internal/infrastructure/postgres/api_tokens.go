@@ -362,6 +362,16 @@ func (r *APITokenRepo) ActiveMCP(ctx context.Context) (string, []MCPToken, error
 	return tokensVersion(hashes), out, nil
 }
 
+// CurrentMCP is whether hash is the secret token id has NOW: not revoked, and
+// not one a rotation replaced, even while its grace lasts.
+func (r *APITokenRepo) CurrentMCP(ctx context.Context, id string, hash [32]byte) (bool, error) {
+	var ok bool
+	err := r.pool.QueryRow(ctx, `SELECT EXISTS (
+		SELECT 1 FROM api_tokens WHERE id = $1 AND kind = $2 AND hash = $3 AND revoked_at IS NULL)`,
+		id, MCPKind, hash[:]).Scan(&ok)
+	return ok, err
+}
+
 // Sync records the version a replica holds and marks the tokens it saw used.
 // confirmed_at moves only when that version is current: it is what says a
 // change has reached the replica, so a replica behind keeps its old one.

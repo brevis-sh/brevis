@@ -75,24 +75,22 @@ func TestMCPTokenCannotIssueAScopeItDoesNotHold(t *testing.T) {
 	}
 }
 
-// A REVOKED TOKEN LEAVES NO SUCCESSOR: /mcp may still know it for 30 seconds,
-// and the table already says it is over.
-func TestMCPRevokedTokenManagesNoToken(t *testing.T) {
-	f := &tokensFake{}
+// A SECRET THAT IS OVER LEAVES NO SUCCESSOR, revoked or rotated away: /mcp may
+// still take it, and the table already says it is not the token's.
+func TestMCPReplacedSecretManagesNoToken(t *testing.T) {
+	f := &tokensFake{replaced: true, grace: -1}
 	s := mcpTokensEngine(t, f, "tokens", "tokens_write")
-	now := time.Now()
-	f.tokens[0].RevokedAt = &now
 	for tool, args := range map[string]string{
 		"create_token": `{"name":"ci","kind":"gateway","owner":"intake"}`,
 		"rotate_token": `{"id":"tok_1","grace_seconds":0}`,
 		"revoke_token": `{"id":"tok_1"}`,
 	} {
-		if out, isError := mcpTool(t, s, tool, args); !isError || out["error"] != "token_revoked" {
+		if out, isError := mcpTool(t, s, tool, args); !isError || out["error"] != "token_not_current" {
 			t.Errorf("%s = %v, error %v", tool, out, isError)
 		}
 	}
-	if len(f.created) != 0 {
-		t.Errorf("created %v", f.created)
+	if len(f.created) != 0 || f.grace != -1 {
+		t.Errorf("a refused call reached the store: created %v, grace %s", f.created, f.grace)
 	}
 }
 

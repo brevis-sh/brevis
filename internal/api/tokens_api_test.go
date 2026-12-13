@@ -30,6 +30,7 @@ type tokensFake struct {
 	current  []string // the version each sync was told is current
 	usedIDs  []string
 	pods     map[string]int
+	replaced bool // the caller's secret is no longer its token's
 }
 
 func (f *tokensFake) List(context.Context) ([]postgres.APIToken, error)   { return f.tokens, nil }
@@ -60,6 +61,9 @@ func (f *tokensFake) CreateMCP(_ context.Context, name string, scopes []string, 
 	t := postgres.APIToken{ID: "tok_1", Name: name, Kind: "mcp", Owner: "engine", Prefix: "brv_abcdefgh", Scopes: scopes}
 	f.tokens = append(f.tokens, t)
 	return t, "brv_THE-SECRET", nil
+}
+func (f *tokensFake) CurrentMCP(context.Context, string, [32]byte) (bool, error) {
+	return !f.replaced, nil
 }
 func (f *tokensFake) Rotate(_ context.Context, id string, grace time.Duration, _ string) (postgres.APIToken, string, error) {
 	f.grace = grace
