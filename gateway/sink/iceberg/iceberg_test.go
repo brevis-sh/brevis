@@ -24,7 +24,7 @@ var events = sdk.Schema{
 // test, the way sdk/iceberg's own tests do, so nothing here needs a service.
 func lake(t *testing.T) catalog.Catalog {
 	t.Helper()
-	cat, err := hadoop.NewCatalog("lake", "file://"+t.TempDir(), nil)
+	cat, err := hadoop.NewCatalog(t.Context(), "lake", "file://"+t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
