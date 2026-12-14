@@ -12,22 +12,22 @@ POST /v1/clicks  →  decode  →  hook  →  ingestion_id  →  batch  →  202
 ```bash
 docker run -p 8080:8080 \
   -v ./gateway.yaml:/etc/brevis/gateway.yaml:ro \
-  brevissh/brevis-gateway:0.36.0-slim
+  brevissh/brevis-gateway:0.37.0-slim
 ```
 
 ## Tags
 
 | tag | carries | pull |
 |---|---|---|
-| `0.36.0` | six sinks, S3 and GCS, Redis and memcached | 20.3 MB |
-| `0.36.0-slim` | `postgres`, `auto_table`, local `files` | **5.5 MB** |
+| `0.37.0` | seven sinks (Iceberg included), S3 and GCS, Redis and memcached | 30.3 MB |
+| `0.37.0-slim` | `postgres`, `auto_table`, local `files` | **5.5 MB** |
 
 Sizes are the compressed amd64 image in MB, as `docker pull` counts them;
 arm64 is about 10% smaller.
 
 The sinks are compiled in, so the import list is the selection: a binary that
 never imports the BigQuery driver does not carry BigQuery, or Arrow, or the
-Storage Write API. About 900 packages against 240. A build with a different pair is
+Storage Write API. About 1,100 packages against 240. A build with a different pair is
 fifteen lines — see `cmd/gateway-slim` in the repository.
 
 There is no `latest-slim`. `latest` is already a tag nobody should deploy.

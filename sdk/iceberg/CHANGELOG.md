@@ -15,7 +15,7 @@ the versions follow [SemVer](https://semver.org/).
 
 ---
 
-## [Unreleased]
+## [0.2.0] - 2026-12-14
 
 ### Added: `Table.Landed`, whether a batch key already landed
 
