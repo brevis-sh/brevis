@@ -142,7 +142,7 @@ func (c Catalog) open(ctx context.Context) (catalog.Catalog, error) {
 		if err != nil {
 			return nil, fmt.Errorf("iceberg: opening catalog %q (%s): %w", c.Name, SQL, err)
 		}
-		cat, err := sqlcat.NewCatalog(c.Name, db, sqlcat.Postgres, c.properties())
+		cat, err := sqlcat.NewCatalog(ctx, c.Name, db, sqlcat.Postgres, c.properties())
 		if err != nil {
 			_ = db.Close()
 			return nil, fmt.Errorf("iceberg: opening catalog %q (%s): %w", c.Name, SQL, err)

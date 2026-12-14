@@ -110,7 +110,7 @@ func TestIncompatibleTypesAreRefusedNamingBoth(t *testing.T) {
 
 	foreign := ice.NewSchema(0,
 		ice.NestedField{ID: 1, Name: "event_id", Type: ice.PrimitiveTypes.String, Required: true},
-		ice.NestedField{ID: 2, Name: "amount", Type: ice.DecimalTypeOf(18, 2)},
+		ice.NestedField{ID: 2, Name: "amount", Type: ice.MustDecimalTypeOf(18, 2)},
 	)
 	_, err = Reconcile(foreign, rows(fields{"event_id": "a"}), sdk.WriteOptions{})
 	for _, want := range []string{`"amount"`, "decimal(18, 2)", "decimal(38, 9)"} {
