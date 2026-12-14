@@ -61,7 +61,7 @@ func main() {
 		// Non-zero and a message on stderr. The engine records both: the exit
 		// code lands on the step's row and the last lines of this stream are
 		// what the failure alert carries.
-		slog.Error(os.Args[1]+" failed", "error", err)
+		slog.Error("step failed", "step", os.Args[1], "error", err)
 		os.Exit(1)
 	}
 }
