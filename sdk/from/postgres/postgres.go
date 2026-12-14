@@ -73,14 +73,16 @@ func (q Query) Read(ctx context.Context, opt core.ReadOptions) (iter.Seq2[core.E
 		return nil, fmt.Errorf("postgres.Query needs SQL")
 	}
 
+	// The timeout spans the iteration, so it is released when the iteration
+	// ends or when Read returns an error; without a timeout this is a no-op.
+	cancel := context.CancelFunc(func() {})
 	if q.Timeout > 0 {
-		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, q.Timeout)
-		_ = cancel // the context dies with the iteration; see the defer below
 	}
 
 	conn, closeConn, err := q.connect(ctx)
 	if err != nil {
+		cancel()
 		return nil, err
 	}
 
@@ -91,11 +93,13 @@ func (q Query) Read(ctx context.Context, opt core.ReadOptions) (iter.Seq2[core.E
 	rows, err := conn.Query(ctx, q.SQL, q.Args...)
 	if err != nil {
 		closeConn()
+		cancel()
 		return nil, fmt.Errorf("postgres: %w", err)
 	}
 
 	start := time.Now()
 	return func(yield func(core.Envelope, error) bool) {
+		defer cancel()
 		defer closeConn()
 		defer rows.Close()
 
