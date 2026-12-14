@@ -14,7 +14,7 @@ the versions follow [SemVer](https://semver.org/).
 
 ---
 
-## [Unreleased]
+## [0.37.0] — 2026-12-14
 
 ### Added: the full image lands streams in Iceberg tables
 
@@ -36,10 +36,10 @@ the versions follow [SemVer](https://semver.org/).
 - **`catalogs:`** (optional) names how to reach each table catalog:
   `type` (`rest` or `sql`), `uri`, `warehouse`, `dsn_from`,
   `credential_from`, `token_from` and `io`, the file IO properties. It is
-  read and checked at load and opened by nobody: no sink in this release
-  uses it. The Iceberg sink that will, `gateway/sink/iceberg`, is a module
-  of its own, so this library's `go.mod` gains no requirement, and a test
-  now fails if it ever requires iceberg-go.
+  read and checked at load, and opened by the sink that names it: the
+  Iceberg sink above, `gateway/sink/iceberg`, a module of its own, so this
+  library's `go.mod` gains no requirement, and a test now fails if it ever
+  requires iceberg-go.
 - **`sink.catalog`** names one of them. A name the block does not declare is
   refused at load; whether a sink needs one is its driver's to say. The
   console labels it "Table catalog".
