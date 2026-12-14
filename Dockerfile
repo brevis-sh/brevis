@@ -73,17 +73,19 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 # it here rather than in a Dockerfile of its own is only so the two share this
 # one's build cache and its ldflags; the artifacts stay apart.
 #
-# `-mod=mod`, because the module `replace`s the SDK with the tree next door and
-# does not pin its graph -- the same reason the examples need it.
+# Its main, gateway/cmd/gateway, is a module of its own: it links the Iceberg
+# sink, and the library must not require that. `-mod=mod`, because the module
+# `replace`s the library, the sink and the SDK with the tree next door and does
+# not pin its graph -- the same reason the examples need it.
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
-    cd gateway && GOFLAGS=-mod=mod CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
+    cd gateway/cmd/gateway && GOFLAGS=-mod=mod CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
       go build -trimpath \
       -ldflags="-s -w -X main.Version=${VERSION} -X main.Commit=${COMMIT}" \
-      -o /out/brevis-gateway ./cmd/gateway \
+      -o /out/brevis-gateway . \
     && mkdir -p /out/dead-letter
 
-# And the slim gateway, which is the SAME package with a different main.
+# And the slim gateway: the library's own cmd/gateway-slim, a different main.
 #
 # Two sinks -- postgres and a local `files` dead letter -- instead of six, and
 # no object stores. That is 10 MB against 49, and the difference is entirely

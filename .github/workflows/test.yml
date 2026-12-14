@@ -762,6 +762,18 @@ jobs:
           cd gateway
           export GOFLAGS=-mod=mod
           go test -v -race -timeout 10m ./...
+          # The Iceberg sink is a module of its own, so ./... above does not
+          # reach it. Its test skips without the variables, and a skip prints
+          # green: so this checks that it RAN.
+          out=$(cd sink/iceberg && go test -v -race -timeout 10m -run Integration ./... 2>&1) || {
+            echo "$out"; exit 1;
+          }
+          echo "$out"
+          t=TestIntegrationAThousandEventsAreOneSnapshotAndAReplayIsNone
+          if ! echo "$out" | grep -q "^--- PASS: $t "; then
+            echo "::error::$t did not run; its variables did not reach it"
+            exit 1
+          fi
 
       # brevis-sql-api AGAINST A REAL POSTGRES AND A REAL REDIS: the only
       # tests that prove a template cannot write and that no parameter reaches
@@ -998,7 +1010,7 @@ jobs:
       - name: Security scan (reports to the Security tab; does not gate)
         run: |
           mkdir -p gosec-results
-          for pair in "engine:." "sdk:sdk" "gateway:gateway" "sql:sql"; do
+          for pair in "engine:." "sdk:sdk" "gateway:gateway" "gateway-iceberg:gateway/sink/iceberg" "sql:sql"; do
             name="${pair%%:*}"; dir="${pair##*:}"
             echo "→ $name"
             ( cd "$dir" && gosec -quiet -no-fail -fmt sarif \
@@ -1038,7 +1050,7 @@ jobs:
       - name: A HIGH finding stops this
         run: |
           status=0
-          for pair in "engine:." "sdk:sdk" "gateway:gateway" "sql:sql"; do
+          for pair in "engine:." "sdk:sdk" "gateway:gateway" "gateway-iceberg:gateway/sink/iceberg" "sql:sql"; do
             name="${pair%%:*}"; dir="${pair##*:}"
             if ! ( cd "$dir" && gosec -quiet -severity high ./... ); then
               echo "::error::$name has a HIGH finding: triage it, fix it, or"
@@ -1085,6 +1097,13 @@ jobs:
         with:
           sarif_file: gosec-results/gateway.sarif
           category: gosec-gateway
+          wait-for-processing: true
+
+      - name: Upload the gateway Iceberg sink's results
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: gosec-results/gateway-iceberg.sarif
+          category: gosec-gateway-iceberg
           wait-for-processing: true
 
       - name: Upload brevis-sql's results
@@ -1218,6 +1237,11 @@ jobs:
           # `integration` job, which has all three up. This step is the unit
           # ones.
           go test ./... -count=1
+          # The two modules nested in it, which ./... does not reach: the
+          # Iceberg sink, and the main of the full image that links it.
+          for m in sink/iceberg cmd/gateway; do
+            ( cd "$m" && go build ./... && go vet ./... && go test ./... -count=1 )
+          done
           echo "✅ the gateway builds and passes"
 
       # The gateway is a Go MODULE somebody imports, not only an image they
@@ -1241,6 +1265,20 @@ jobs:
         with:
           version: v2.13.2
           working-directory: gateway
+          args: --timeout=5m
+
+      - name: Lint the gateway's Iceberg sink
+        uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.13.2
+          working-directory: gateway/sink/iceberg
+          args: --timeout=5m
+
+      - name: Lint the gateway's full main
+        uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.13.2
+          working-directory: gateway/cmd/gateway
           args: --timeout=5m
 
       - name: Lint the OTel meter

@@ -1,0 +1,42 @@
+# A gateway that lands one stream in an Iceberg table.
+#
+# `example_test.go` loads this file and describes it, so it stays a file
+# that works. Lines marked `#:` are the notes the console shows beside the
+# field; an ordinary `#` comment never leaves the gateway.
+name: edge
+
+catalogs:
+  lake:
+    type: sql                          # or rest, with uri: and credential_from:
+    dsn_from: LAKE_CATALOG_DSN         # the catalog database; the NAME of the variable
+    warehouse: s3://lake/warehouse
+    io:                                # the file IO's properties, passed on as written
+      s3.endpoint: http://seaweedfs:8333
+      s3.region: us-east-1
+      s3.force-virtual-addressing: "false"
+      s3.access-key-id_from: LAKE_S3_KEY
+      s3.secret-access-key_from: LAKE_S3_SECRET
+
+streams:
+  - name: events
+    path: /v1/events
+    format: json
+    identity:
+      provider: web
+      entity: event
+      source_key: event_id
+      record_ts: occurred_at
+    buffer:
+      #: Every flush is one snapshot. Five minutes is 288 a day; set records
+      #: high enough that the window, not the count, ends a batch.
+      flush: {every: 5m, records: 50000}
+    sink:
+      type: iceberg
+      catalog: lake
+      #: Created by its owner with the SDK; the gateway never creates it.
+      #: It needs ingestion_id (string) and a column per event field.
+      table: bronze.events
+      write: append
+    dead_letter:
+      type: files
+      path: s3://lake/dead-letter/events/

@@ -98,19 +98,25 @@ jobs:
         env:
           BREVIS_GATEWAY_TEST_PG_DSN: postgres://brevis:brevis@localhost:55432/brevis_it
         run: |
-          cd gateway
-          GOFLAGS=-mod=mod go test ./... -count=1
+          export GOFLAGS=-mod=mod
+          # The library, then the two modules nested in it, which ./... does
+          # not reach: the Iceberg sink and the main of the full image.
+          for m in gateway gateway/sink/iceberg gateway/cmd/gateway; do
+            ( cd "$m" && go test ./... -count=1 )
+          done
 
       # Both mains have to compile, and the weight tests assert the slim one
       # does not link what it does not register. Without this the slim image
-      # could be published carrying everything -- 49 MB under a name that
-      # promises 10 -- and the only symptom would be the pull.
+      # could be published carrying everything under a name that promises a
+      # tenth of it, and the only symptom would be the pull. The full main is
+      # a module of its own (it links the Iceberg sink), so it is built there.
       - name: Both binaries, and the slim one is actually slim
         run: |
           cd gateway
           export GOFLAGS=-mod=mod
-          go build ./cmd/gateway ./cmd/gateway-slim
-          full=$(go list -deps ./cmd/gateway | wc -l)
+          go build ./cmd/gateway-slim
+          ( cd cmd/gateway && go build -o /dev/null . )
+          full=$(cd cmd/gateway && go list -deps . | wc -l)
           slim=$(go list -deps ./cmd/gateway-slim | wc -l)
           echo "full: $full packages, slim: $slim"
           if [ "$slim" -ge "$full" ]; then

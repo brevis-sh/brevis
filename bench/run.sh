@@ -91,7 +91,7 @@ else
     gw="$BIN"
     label="(prebuilt: $(basename "$BIN"))"
   else
-    ( cd "$root/gateway" && go build -o "$here/.gw" ./cmd/gateway )
+    ( cd "$root/gateway/cmd/gateway" && go build -o "$here/.gw" . )
     gw="$here/.gw"
     label="(local build)"
   fi
