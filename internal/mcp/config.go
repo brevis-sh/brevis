@@ -143,6 +143,9 @@ func ParseConfig(data []byte) (*Config, error) {
 	if c.On(GroupSQLWrite) && !c.On(GroupSQL) {
 		return bad("tools.sql_write: needs tools.sql to be true")
 	}
+	if c.On(GroupTokensWrite) && !c.On(GroupTokens) {
+		return bad("tools.tokens_write: needs tools.tokens to be true")
+	}
 	return c, nil
 }
 

@@ -41,6 +41,9 @@ type Principal struct {
 	TokenID string
 	Name    string
 	Scopes  []string
+	// Hash is the sha256 of the secret the caller sent: a token inside a
+	// rotation's grace has two, and what hands out tokens takes only one.
+	Hash [32]byte
 }
 
 // TokenStore is the part of the token table TokenAuth needs
@@ -121,7 +124,7 @@ func (a *TokenAuth) match(sum [32]byte) (Principal, bool) {
 	}
 	t := a.list[found]
 	a.used[t.ID] = true
-	return Principal{TokenID: t.ID, Name: t.Name, Scopes: append([]string(nil), t.Scopes...)}, true
+	return Principal{TokenID: t.ID, Name: t.Name, Scopes: append([]string(nil), t.Scopes...), Hash: t.Hash}, true
 }
 
 // rereadAfterMiss reads the list again unless it was read within missReread,

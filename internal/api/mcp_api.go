@@ -58,6 +58,7 @@ func (u *UI) WithMCP(cfg *mcp.Config, tokens MCPAuth) *UI {
 func (u *UI) mcpStaticTools() []mcp.Tool {
 	tools := append(mcpReadTools(), mcpEndpointsTools()...)
 	tools = append(tools, mcpOperateTools()...)
+	tools = append(tools, u.mcpTokensTools()...)
 	return append(tools, u.mcpSQLTools()...)
 }
 

@@ -28,6 +28,7 @@ type TokensStore interface {
 	Active(ctx context.Context, kind, owner string) (string, []postgres.TokenHash, error)
 	Create(ctx context.Context, name, kind, owner, tenant, actor string) (postgres.APIToken, string, error)
 	CreateMCP(ctx context.Context, name string, scopes []string, actor string) (postgres.APIToken, string, error)
+	CurrentMCP(ctx context.Context, id string, hash [32]byte) (bool, error)
 	Rotate(ctx context.Context, id string, grace time.Duration, actor string) (postgres.APIToken, string, error)
 	Revoke(ctx context.Context, id, actor string) error
 	Delete(ctx context.Context, id, actor string) error

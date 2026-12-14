@@ -1111,6 +1111,8 @@
   "tokens.scope.trigger": "Trigger and cancel runs",
   "tokens.scope.schedule": "Pause and resume workflows",
   "tokens.scope.ingest": "Send events to streams",
+  "tokens.scope.tokens": "List API tokens",
+  "tokens.scope.tokens_write": "Create, rotate and revoke API tokens; needs tokens",
   "tokens.scope.off": "off on this installation",
   "tokens.secret.done": "Done",
   "tokens.secret.title": "Secret of {name}",

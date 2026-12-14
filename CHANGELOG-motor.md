@@ -16,6 +16,16 @@ The engine's tag is `vX.Y.Z`, with no prefix; the SDK's carries `sdk/`.
 
 ---
 
+## [0.52.0] — 2026-12-12
+
+### Added: an agent can manage API tokens
+
+- **Two new groups of MCP tools, both off until `mcp.yml` turns them on.** `tokens` has `list_tokens` and `get_token_metrics`; `tokens_write`, which needs `tokens`, has `create_token`, `rotate_token` and `revoke_token`. They are the Tokens page's own routes, called as `mcp:<token name>`, and reach all three kinds: gateways, SQL APIs and `/mcp` itself. Until now tokens were left out of the tools on purpose.
+- **A secret is answered once, by the call that made it.** Creating and rotating answer it; `list_tokens` never does. A lost secret is replaced with `rotate_token`. The agent, and whatever keeps its conversation, does see the one it made.
+- **An mcp token hands out only scopes it holds.** Creating a token with another scope is refused, and so is rotating one that has it, since a rotation answers a secret too: `token_scope_not_held`. The caller's secret is looked up in the table on each of these calls and must be its token's current one (`token_not_current`): a secret just revoked or rotated away cannot make itself a successor in the 30 seconds `/mcp` may still know it, nor during a rotation's grace.
+- **What it does not limit:** `tokens_write` can create a token for any gateway, and for any SQL API as any tenant. A token an agent created stays in force when the agent's own is revoked.
+- **No tool deletes a token.** Revoking ends it; deleting the row stays in the console.
+
 ## [0.51.0] — 2026-12-11
 
 ### Added: a revoked token can be deleted

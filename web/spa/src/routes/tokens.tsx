@@ -58,11 +58,15 @@ function CreateForm({ list, kind, onKind, scopes, onScopes, onSubmit }: { list: 
   const [owner, setOwner] = useState(owners[0] ?? "");
   const [tenant, setTenant] = useState("");
   const pick = (k: TokenKind) => (onKind(k), onScopes([]), setOwner(k === "mcp" ? "" : (list.targets[k][0] ?? "")), setTenant(""));
-  // Writing by SQL needs SQL (internal/mcp/groups.go: CheckScopes), so the two move together.
+  // Writing needs reading the same thing (internal/mcp/groups.go: CheckScopes), so each pair moves together.
   const toggle = (s: Scope, on: boolean) => {
     const next = new Set(scopes);
-    if (on) (next.add(s), s === "sql_write" && next.add("sql"));
-    else (next.delete(s), s === "sql" && next.delete("sql_write"));
+    for (const [write, read] of [["sql_write", "sql"], ["tokens_write", "tokens"]] as const) {
+      if (on && s === write) next.add(read);
+      if (!on && s === read) next.delete(write);
+    }
+    if (on) next.add(s);
+    else next.delete(s);
     onScopes(SCOPES.filter((x) => next.has(x)));
   };
   return (

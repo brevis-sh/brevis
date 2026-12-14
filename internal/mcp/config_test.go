@@ -115,6 +115,7 @@ func TestConfigRefusesNamingTheKey(t *testing.T) {
 		"tools that is a list":      {"name: brevis\ntools: [runs]\n", `tools: must be a mapping`},
 		"sql_write without sql":     {"name: brevis\ntools:\n  sql_write: true\n", `tools.sql_write: needs tools.sql`},
 		"sql_write with sql off":    {"name: brevis\ntools:\n  sql: false\n  sql_write: true\n", `tools.sql_write: needs tools.sql`},
+		"tokens_write alone":        {"name: brevis\ntools:\n  tokens_write: true\n", `tools.tokens_write: needs tools.tokens`},
 		"a limit too small":         {"name: brevis\nlimits:\n  max_response_bytes: 1KiB\n", `limits.max_response_bytes: must be from 16KiB to 1MiB`},
 		"a limit too large":         {"name: brevis\nlimits:\n  max_response_bytes: 2MiB\n", `limits.max_response_bytes: must be from 16KiB to 1MiB`},
 		"a limit that is no size":   {"name: brevis\nlimits:\n  max_response_bytes: lots\n", `limits.max_response_bytes: must be a size`},

@@ -151,7 +151,7 @@ func (t Tool) hints() Hints {
 		return *t.Hints
 	}
 	switch t.Group {
-	case GroupWorkflows, GroupRuns, GroupCatalog, GroupStreams, GroupEndpoints, GroupSQL:
+	case GroupWorkflows, GroupRuns, GroupCatalog, GroupStreams, GroupEndpoints, GroupSQL, GroupTokens:
 		return Hints{ReadOnly: true, Idempotent: true}
 	case GroupSQLWrite:
 		// A statement that writes can drop what it likes.

@@ -21,9 +21,10 @@ func TestScopesAreKnownGroupsEachOnce(t *testing.T) {
 	}
 	for name, in := range map[string][]string{
 		"none":                 {},
-		"an unknown group":     {"runs", "tokens"},
+		"an unknown group":     {"runs", "secrets"},
 		"a group twice":        {"runs", "runs"},
 		"sql_write alone":      {"sql_write"},
+		"tokens_write alone":   {"tokens_write"},
 		"an empty name":        {""},
 		"a name with a space":  {"runs "},
 		"a group in uppercase": {"Runs"},
