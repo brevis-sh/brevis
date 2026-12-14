@@ -35,10 +35,8 @@ func TestTheModuleIsItsOwnAndPinsNothingLocally(t *testing.T) {
 	if strings.Contains(gomod, "github.com/AreteAcademy/brevis") {
 		t.Error("the old module path is still in go.mod")
 	}
-	// 1.26.3, not the 1.26.0 that sdk, gateway and sql declare: iceberg-go
-	// v0.8.0 declares 1.26.3, and a module cannot ask for less than its deps.
-	if !strings.Contains(gomod, "\ngo 1.26.3\n") {
-		t.Error("the go directive is not 1.26.3, the floor iceberg-go v0.8.0 sets")
+	if !strings.Contains(gomod, "\ngo 1.27.0\n") {
+		t.Error("the go directive is not 1.27.0, which is what sdk, gateway and sql declare")
 	}
 	for _, line := range strings.Split(gomod, "\n") {
 		if strings.HasPrefix(strings.TrimSpace(line), "replace ") {

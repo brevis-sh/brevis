@@ -16,7 +16,7 @@
 // every gate in this repository build with.
 module brevis.sh/brevis/sdk/iceberg
 
-go 1.26.3
+go 1.27.0
 
 require (
 	brevis.sh/brevis/sdk v0.88.0

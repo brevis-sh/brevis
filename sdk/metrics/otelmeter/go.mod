@@ -15,7 +15,7 @@
 // does not build for anybody else (see 3142c16).
 module brevis.sh/brevis/sdk/metrics/otelmeter
 
-go 1.26.0
+go 1.27.0
 
 require (
 	brevis.sh/brevis/sdk v0.88.0

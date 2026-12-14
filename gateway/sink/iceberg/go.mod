@@ -11,7 +11,7 @@
 // module is tagged itself: a release does not require a pseudo-version.
 module brevis.sh/brevis/gateway/sink/iceberg
 
-go 1.26.3
+go 1.27.0
 
 replace (
 	brevis.sh/brevis/gateway => ../..

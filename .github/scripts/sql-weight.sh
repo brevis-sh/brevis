@@ -89,7 +89,8 @@ fi
 # The three requires (yaml, pgx, oauth2) and what they bring.
 #
 # THE NUMBER DEPENDS ON THE TOOLCHAIN, and by more than it looks: 243 under
-# go1.27 and 256 under the 1.26 that setup-go reads from sql/go.mod. So the
+# go1.27 and 256 under go1.26, which setup-go read from sql/go.mod until it
+# moved to go 1.27.0 on 2026-12-14. So the
 # figure to trust is CI's, and the headroom is written against that -- a
 # ceiling set from a laptop's reading would be 13 packages tighter than
 # whoever set it believed.

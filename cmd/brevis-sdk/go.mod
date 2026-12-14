@@ -1,6 +1,6 @@
 module brevis.sh/brevis/cmd/brevis-sdk
 
-go 1.26.0
+go 1.27.0
 
 require (
 	brevis.sh/brevis/sdk v0.88.0
