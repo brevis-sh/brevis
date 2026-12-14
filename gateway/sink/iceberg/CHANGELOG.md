@@ -13,6 +13,13 @@ the versions follow [SemVer](https://semver.org/).
 
 ---
 
+## [0.1.1] - 2026-12-14
+
+### Changed: on sdk/iceberg 0.2.1, iceberg-go v0.8.0 and Go 1.27
+
+The sink requires `sdk/iceberg` v0.2.1 and iceberg-go v0.8.0 and declares
+`go 1.27.0`; a stream lands exactly as before.
+
 ## [0.1.0] - 2026-12-14
 
 ### Added: `type: iceberg`, a stream that lands in an Iceberg table

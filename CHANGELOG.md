@@ -26,6 +26,18 @@ and stay as written: a changelog records what was decided on a date.
 
 ## [Unreleased]
 
+### Changed: Go 1.27
+
+The module declares `go 1.27.0` (it was 1.26.0), the same as every other
+module of the repository, so a consumer builds with Go 1.27 or newer.
+`sdk/metrics/otelmeter` and `cmd/brevis-sdk` move with it.
+
+### Fixed: `postgres.Query` releases its timeout
+
+With `Timeout` set, `Read` dropped the cancel of the context it created, so
+the timer lived until the deadline after the rows were read or `Read`
+failed. The cancel now runs when the iteration ends and on every early error.
+
 ### Changed: the checkpoint depot is written with English names
 
 A resumable checkpoint (`Checkpoint{At: ...}`) is now written as
