@@ -58,10 +58,10 @@ check() {
   # A NESTED module -- sdk/iceberg -- is a module of its own with a go.mod
   # that requires the PUBLISHED sdk and carries no replace, so the consumer
   # here replaces both: the sdk, and the nested module, each with its tree.
-  # The go line follows the nested module's, which is newer than the sdk's.
+  # The go line follows the nested module's, 1.27.0 like the sdk's.
   local gover="1.23" nested_lines=""
   if [ -n "$nested" ]; then
-    gover="1.26.0"
+    gover="1.27.0"
     nested_lines="require $MODULO/$nested v0.0.0
 
 replace $MODULO/$nested => $TREE/$nested

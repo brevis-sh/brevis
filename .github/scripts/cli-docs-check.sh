@@ -21,10 +21,11 @@ cd "$(dirname "$0")/../.."
 
 # THREE MODULES, THREE `go` DIRECTIVES, AND THE JOB IS PINNED TO ONE.
 #
-# This script runs `go run .` in the engine (go 1.27.0), the SDK CLI (1.24)
-# and brevis-sql (1.26.0). `actions/setup-go` installs the version a job's
-# `go-version-file` names and sets GOTOOLCHAIN=local, which forbids switching
-# -- so in brevis-sql's release and the gateway's, where Go is 1.26.0, the
+# This script runs `go run .` in the engine, the SDK CLI and brevis-sql, all
+# on go 1.27.0 since 2026-12-14 (they were 1.27.0, 1.24 and 1.26.0).
+# `actions/setup-go` installs the version a job's `go-version-file` names and
+# sets GOTOOLCHAIN=local, which forbids switching
+# -- so in brevis-sql's release and the gateway's, where Go was 1.26.0, the
 # ENGINE does not build and this reported "could not read the subcommands"
 # about a Go version.
 #

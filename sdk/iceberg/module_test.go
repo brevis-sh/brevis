@@ -35,8 +35,8 @@ func TestTheModuleIsItsOwnAndPinsNothingLocally(t *testing.T) {
 	if strings.Contains(gomod, "github.com/AreteAcademy/brevis") {
 		t.Error("the old module path is still in go.mod")
 	}
-	if !strings.Contains(gomod, "\ngo 1.26.0\n") {
-		t.Error("the go directive is not 1.26.0, which is what sdk, gateway and sql declare")
+	if !strings.Contains(gomod, "\ngo 1.27.0\n") {
+		t.Error("the go directive is not 1.27.0, which is what sdk, gateway and sql declare")
 	}
 	for _, line := range strings.Split(gomod, "\n") {
 		if strings.HasPrefix(strings.TrimSpace(line), "replace ") {

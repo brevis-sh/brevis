@@ -231,7 +231,7 @@ func TestOpenLoadsATableThroughTheRESTCatalog(t *testing.T) {
 // it is iceberg-go's own filesystem catalog on a temporary directory, which
 // is what the Table's tests will use to write without a service.
 func TestAnInjectedConnIsReturnedAsItIs(t *testing.T) {
-	disk, err := hadoop.NewCatalog("disk", "file://"+t.TempDir(), nil)
+	disk, err := hadoop.NewCatalog(t.Context(), "disk", "file://"+t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

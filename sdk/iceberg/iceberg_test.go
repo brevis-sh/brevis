@@ -27,7 +27,7 @@ var events = sdk.Schema{
 // with Postgres or a REST server, because the catalog interface is one.
 func onDisk(t *testing.T) Catalog {
 	t.Helper()
-	cat, err := hadoop.NewCatalog("lake", "file://"+t.TempDir(), nil)
+	cat, err := hadoop.NewCatalog(t.Context(), "lake", "file://"+t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,7 +81,7 @@ func TestTheFirstWriteCreatesTheTableAndTheSecondAppends(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the created table does not load: %v", err)
 	}
-	if v := got.Metadata().Version(); v != 2 {
+	if v := got.Metadata().FormatVersion(); v != 2 {
 		t.Errorf("format version %d, want 2", v)
 	}
 	if c := got.Properties()["write.parquet.compression-codec"]; c != "zstd" {

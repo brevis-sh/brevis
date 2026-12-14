@@ -243,8 +243,8 @@ func exercise(t *testing.T, open func(writer int) Catalog) outcome {
 	if v := got.CurrentSnapshot().Summary.Properties["total-records"]; v != fmt.Sprint(total) {
 		t.Errorf("total-records %q, want %d", v, total)
 	}
-	if got.Metadata().Version() != 2 || got.Properties()["write.parquet.compression-codec"] != "zstd" {
-		t.Errorf("the table is v%d with codec %q", got.Metadata().Version(), got.Properties()["write.parquet.compression-codec"])
+	if got.Metadata().FormatVersion() != 2 || got.Properties()["write.parquet.compression-codec"] != "zstd" {
+		t.Errorf("the table is v%d with codec %q", got.Metadata().FormatVersion(), got.Properties()["write.parquet.compression-codec"])
 	}
 	return outcome{Metadata: got.MetadataLocation(), Rows: total, SumQuantity: sum}
 }
@@ -286,7 +286,7 @@ func TestIntegrationSQLCatalogOnPostgresWithS3(t *testing.T) {
 		t.Cleanup(func() { _ = db.Close() })
 		props := ice.Properties{"warehouse": store.warehouse()}
 		maps.Copy(props, store.io())
-		cat, err := sqlcat.NewCatalog(name, db, sqlcat.Postgres, props)
+		cat, err := sqlcat.NewCatalog(t.Context(), name, db, sqlcat.Postgres, props)
 		if err != nil {
 			t.Fatalf("writer %d: %v", writer, err)
 		}

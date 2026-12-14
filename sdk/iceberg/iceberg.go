@@ -275,7 +275,7 @@ func addedFiles(ctx context.Context, tbl *table.Table, snap *table.Snapshot) []s
 	if err != nil {
 		return nil
 	}
-	manifests, err := snap.Manifests(fs)
+	manifests, err := snap.Manifests(ctx, fs)
 	if err != nil {
 		return nil
 	}
@@ -284,7 +284,7 @@ func addedFiles(ctx context.Context, tbl *table.Table, snap *table.Snapshot) []s
 		if m.SnapshotID() != snap.SnapshotID {
 			continue
 		}
-		for e, err := range m.Entries(fs, true) {
+		for e, err := range m.Entries(ctx, fs, true) {
 			if err != nil {
 				break
 			}

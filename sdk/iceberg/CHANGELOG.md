@@ -15,6 +15,17 @@ the versions follow [SemVer](https://semver.org/).
 
 ---
 
+## [0.2.1] - 2026-12-14
+
+### Changed: on iceberg-go v0.8.0, and Go 1.27
+
+iceberg-go v0.8.0 takes a `context.Context` in `sql.NewCatalog`,
+`Snapshot.Manifests` and `ManifestFile.Entries`, and its `DecimalTypeOf`
+returns an error; the module follows, and the behavior is unchanged. The
+module's `go` directive rises from 1.26.0 to 1.27.0, with every module of the
+repository (iceberg-go v0.8.0 alone needs 1.26.3), so a consumer builds with
+Go 1.27 or newer.
+
 ## [0.2.0] - 2026-12-14
 
 ### Added: `Table.Landed`, whether a batch key already landed
