@@ -991,6 +991,7 @@
   "streamcfg.retry.max_backoff": "最长等待",
   "streamcfg.sink.allow": "接受的前缀",
   "streamcfg.sink.attributes": "随 payload 一同发送的属性",
+  "streamcfg.sink.catalog": "表目录",
   "streamcfg.sink.dataset": "数据集",
   "streamcfg.sink.dsn_from": "连接读取自",
   "streamcfg.sink.max_new_per_hour": "每小时新建表数",

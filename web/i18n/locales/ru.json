@@ -1000,6 +1000,7 @@
   "streamcfg.retry.max_backoff": "Макс. пауза",
   "streamcfg.sink.allow": "Допустимые префиксы",
   "streamcfg.sink.attributes": "Атрибуты, отправляемые вместе с данными",
+  "streamcfg.sink.catalog": "Каталог таблиц",
   "streamcfg.sink.dataset": "Датасет",
   "streamcfg.sink.dsn_from": "Подключение читается из",
   "streamcfg.sink.max_new_per_hour": "Новых таблиц в час",

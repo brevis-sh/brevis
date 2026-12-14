@@ -991,6 +991,7 @@
   "streamcfg.retry.max_backoff": "Tunggu terlama",
   "streamcfg.sink.allow": "Prefiks yang diterima",
   "streamcfg.sink.attributes": "Atribut yang dikirim bersama payload",
+  "streamcfg.sink.catalog": "Katalog tabel",
   "streamcfg.sink.dataset": "Dataset",
   "streamcfg.sink.dsn_from": "Koneksi dibaca dari",
   "streamcfg.sink.max_new_per_hour": "Tabel baru per jam",

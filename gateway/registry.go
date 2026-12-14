@@ -53,6 +53,15 @@ type Build struct {
 	// Nil is the ordinary case: a sink named in the YAML writes to a table
 	// somebody already made.
 	Target *Target
+
+	// Flush is the stream's flush window as it runs, defaults filled in, for a
+	// driver whose every write leaves something that accumulates: a snapshot
+	// per flush is a table that gets slower to plan with each one.
+	Flush Flush
+
+	// Catalogs is the file's `catalogs:` block, for a driver that writes
+	// through a table catalog. Nil when the file has none.
+	Catalogs map[string]Catalog
 }
 
 // Target is the shape a driver should create, when the caller knows it and the

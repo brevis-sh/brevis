@@ -212,18 +212,18 @@ func New(cfg *Config, hooks *Hooks, opts ...Option) (*Server, error) {
 		sink, ok := o.sinks[st.Name]
 		if !ok {
 			var err error
-			if sink, err = o.build(ctx, st.Sink, st.Name, cfg.Name); err != nil {
+			if sink, err = o.build(ctx, st.Sink, st, cfg); err != nil {
 				return nil, fmt.Errorf("stream %q: %w", st.Name, err)
 			}
 		}
-		dead, err := o.build(ctx, st.DeadLetter, st.Name, cfg.Name)
+		dead, err := o.build(ctx, st.DeadLetter, st, cfg)
 		if err != nil {
 			return nil, fmt.Errorf("stream %q: dead_letter: %w", st.Name, err)
 		}
 
 		var big *oversize
 		if ov := st.Oversize; ov != nil {
-			archive, err := o.build(ctx, ov.Archive, st.Name, cfg.Name)
+			archive, err := o.build(ctx, ov.Archive, st, cfg)
 			if err != nil {
 				return nil, fmt.Errorf("stream %q: oversize.archive: %w", st.Name, err)
 			}
@@ -361,16 +361,17 @@ func New(cfg *Config, hooks *Hooks, opts ...Option) (*Server, error) {
 // string, absent cloud credentials, a staging prefix nobody can write. A
 // gateway that goes ready and discovers this on the first batch is a gateway
 // that loses it.
-func (o *options) build(ctx context.Context, s Sink, stream, gateway string) (Sinker, error) {
+func (o *options) build(ctx context.Context, s Sink, st Stream, cfg *Config) (Sinker, error) {
 	if o.catalog == nil {
 		o.catalog = NewSinks()
 	}
-	meta, err := o.metastoreFor(ctx, stream, s)
+	meta, err := o.metastoreFor(ctx, st.Name, s)
 	if err != nil {
 		return nil, err
 	}
 	return BuildSink(Build{Ctx: ctx, Sink: s, Stores: o.stores, Sinks: o.catalog,
-		Stream: stream, Gateway: gateway, Meta: meta})
+		Stream: st.Name, Gateway: cfg.Name, Meta: meta,
+		Flush: st.Buffer.Flush, Catalogs: cfg.Catalogs})
 }
 
 // metastoreFor opens one backend per stream, once.
@@ -1596,7 +1597,9 @@ giveUp:
 	if !namesAJob(err) && jobs != nil {
 		cause = jobs
 	}
-	rec := p.reconcile(parent, cause)
+	// The key rides along with parent's budget: a sink with no job to name
+	// can only find the write it gave up on by the key that write carried.
+	rec := p.reconcile(WithBatchKey(parent, key), cause)
 	if rec.Landed {
 		p.metrics.observe(p.metrics.delivery, time.Since(start).Seconds(), name, sink)
 		p.metrics.count(p.metrics.batches, 1, name, sink, OutcomeDelivered)

@@ -162,7 +162,7 @@ func resendBatch(ctx context.Context, cfg *Config, o options, req resendRequest,
 
 	sink, ok := o.sinks[h.stream.Name]
 	if !ok {
-		if sink, err = o.build(ctx, h.stream.Sink, h.stream.Name, cfg.Name); err != nil {
+		if sink, err = o.build(ctx, h.stream.Sink, h.stream, cfg); err != nil {
 			return nil, fmt.Errorf("stream %s: %w", h.stream.Name, err)
 		}
 	}

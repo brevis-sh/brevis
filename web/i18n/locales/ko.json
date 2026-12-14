@@ -991,6 +991,7 @@
   "streamcfg.retry.max_backoff": "최대 대기",
   "streamcfg.sink.allow": "허용 접두사",
   "streamcfg.sink.attributes": "페이로드와 함께 보내는 속성",
+  "streamcfg.sink.catalog": "테이블 카탈로그",
   "streamcfg.sink.dataset": "데이터셋",
   "streamcfg.sink.dsn_from": "연결 정보를 읽는 곳",
   "streamcfg.sink.max_new_per_hour": "시간당 새 테이블",

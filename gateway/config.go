@@ -24,6 +24,11 @@ type Config struct {
 	Shutdown  Shutdown `yaml:"shutdown"`
 	Streams   []Stream `yaml:"streams"`
 
+	// Catalogs is how this gateway reaches each table catalog a stream names
+	// in `sink.catalog`. Optional, and opened by nobody but the sink that
+	// names it: a gateway with no such sink carries the block and does nothing.
+	Catalogs map[string]Catalog `yaml:"catalogs"`
+
 	// doc is the file as YAML read it, comments included: what describe needs
 	// to tell a setting somebody wrote from a default, and to keep the comment
 	// that says why. Nil for a Config built in code.
@@ -387,6 +392,29 @@ type Flush struct {
 	Size Size `yaml:"size"`
 }
 
+// The catalog types a `catalogs:` entry may name.
+const (
+	CatalogREST = "rest"
+	CatalogSQL  = "sql"
+)
+
+// Catalog is how to reach one table catalog, the way the file spells it.
+//
+// Every secret is a `_from`, the NAME of the variable holding it, because this
+// file is in git. IO goes to the catalog's file IO as written, so a key there
+// that holds a credential has to end in `_from` too, and the sink resolves it.
+type Catalog struct {
+	Type      string `yaml:"type"`
+	URI       string `yaml:"uri"`
+	Warehouse string `yaml:"warehouse"`
+
+	DSNFrom        string `yaml:"dsn_from"`
+	CredentialFrom string `yaml:"credential_from"`
+	TokenFrom      string `yaml:"token_from"`
+
+	IO map[string]string `yaml:"io"`
+}
+
 // Sink is the destination.
 type Sink struct {
 	Type string `yaml:"type"`
@@ -437,6 +465,11 @@ type Sink struct {
 
 	// Table is schema-qualified: `landing.clicks`.
 	Table string `yaml:"table"`
+
+	// Catalog names an entry of `catalogs:`, for a sink that writes through a
+	// table catalog. The file is checked for the name; whether the sink needs
+	// one is the driver's to say.
+	Catalog string `yaml:"catalog"`
 
 	// Write is `append` or `merge`. Required for a table, because the right
 	// answer depends on what the table is FOR and only its owner knows.
@@ -875,6 +908,9 @@ func (c *Config) check() error {
 	if len(c.Streams) == 0 {
 		return fmt.Errorf("no `streams`: a gateway with no endpoint listens for nothing")
 	}
+	if err := c.checkCatalogs(); err != nil {
+		return err
+	}
 
 	paths := map[string]string{}
 	names := map[string]bool{}
@@ -882,6 +918,9 @@ func (c *Config) check() error {
 		s := &c.Streams[i]
 		s.maxBodyFloor = c.Listen.MaxBody
 		if err := s.check(); err != nil {
+			return fmt.Errorf("stream %q: %w", s.Name, err)
+		}
+		if err := c.checkCatalogNamed(s.Sink.Catalog); err != nil {
 			return fmt.Errorf("stream %q: %w", s.Name, err)
 		}
 		if names[s.Name] {
@@ -896,6 +935,71 @@ func (c *Config) check() error {
 		paths[s.Path] = s.Name
 	}
 	return nil
+}
+
+// checkCatalogs refuses a catalog no sink could reach through, and one that
+// would put a credential in this file.
+func (c *Config) checkCatalogs() error {
+	for _, name := range sortedKeys(c.Catalogs) {
+		cat, at := c.Catalogs[name], "catalogs."+name
+		switch cat.Type {
+		case CatalogREST:
+			if strings.TrimSpace(cat.URI) == "" {
+				return fmt.Errorf("`%s.uri` is empty: a REST catalog is a server, and this names none", at)
+			}
+		case CatalogSQL:
+			if strings.TrimSpace(cat.DSNFrom) == "" {
+				return fmt.Errorf("`%s.dsn_from` is empty: a SQL catalog is a database, "+
+					"and this names no variable holding its connection string", at)
+			}
+		default:
+			return fmt.Errorf("`%s.type` is %q (use %s or %s)", at, cat.Type, CatalogREST, CatalogSQL)
+		}
+		for _, key := range sortedKeys(cat.IO) {
+			if ioHoldsASecret(key) && !strings.HasSuffix(key, "_from") {
+				return fmt.Errorf("`%s.io.%s` would put a credential in this file: write "+
+					"`%s_from` and the name of the variable that holds it", at, key, key)
+			}
+		}
+	}
+	return nil
+}
+
+// checkCatalogNamed refuses a `sink.catalog` that names no declared catalog.
+// Empty is no catalog, which is every sink but the ones that write through one.
+func (c *Config) checkCatalogNamed(name string) error {
+	if name == "" {
+		return nil
+	}
+	if _, ok := c.Catalogs[name]; ok {
+		return nil
+	}
+	if len(c.Catalogs) == 0 {
+		return fmt.Errorf("`sink.catalog` is %q, and there is no `catalogs` block", name)
+	}
+	return fmt.Errorf("`sink.catalog` is %q, and `catalogs` declares only %s",
+		name, strings.Join(sortedKeys(c.Catalogs), ", "))
+}
+
+// ioHoldsASecret is a file IO property whose value would be a credential, by
+// the words the Iceberg FileIO properties use for them.
+func ioHoldsASecret(key string) bool {
+	k := strings.ToLower(key)
+	for _, word := range []string{"secret", "token", "password", "credential", "access-key", "sas", "private-key"} {
+		if strings.Contains(k, word) {
+			return true
+		}
+	}
+	return false
+}
+
+func sortedKeys[V any](m map[string]V) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
 }
 
 func (s *Stream) check() error {

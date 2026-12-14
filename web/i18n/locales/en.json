@@ -879,6 +879,7 @@
   "streamcfg.retry.max_backoff": "Longest wait",
   "streamcfg.sink.allow": "Accepted prefixes",
   "streamcfg.sink.attributes": "Attributes sent beside the payload",
+  "streamcfg.sink.catalog": "Table catalog",
   "streamcfg.sink.dataset": "Dataset",
   "streamcfg.sink.dsn_from": "Connection read from",
   "streamcfg.sink.max_new_per_hour": "New tables per hour",

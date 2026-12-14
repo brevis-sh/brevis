@@ -71,6 +71,7 @@ var streamLabels = []struct{ path, card, label string }{
 	{"sink.naming.max_new_per_hour", "destination", "streamcfg.sink.max_new_per_hour"},
 	{"sink.project", "destination", "streamcfg.sink.project"},
 	{"sink.dataset", "destination", "streamcfg.sink.dataset"},
+	{"sink.catalog", "destination", "streamcfg.sink.catalog"},
 	{"sink.table", "destination", "streamcfg.sink.table"},
 	{"sink.topic", "destination", "streamcfg.sink.topic"},
 	{"sink.write", "destination", "streamcfg.sink.write"},
