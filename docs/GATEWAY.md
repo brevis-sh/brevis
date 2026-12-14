@@ -456,13 +456,14 @@ somebody choosing this.
 | `files` | **runs** | NDJSON to a directory, `gs://` or `s3://` — also what the dead letter uses | the filesystem, and S3 |
 | `bigquery` | **runs** | rows loaded, or staged and `MERGE`d on `ingestion_id` | **config only — no emulator exists** |
 | `redshift` | **runs** | the batch to S3, then `COPY`, then `MERGE` | **config only — no emulator exists** |
+| `iceberg` | **runs** | one snapshot per flush, appended with the batch key in its summary | the SQL catalog on Postgres, with S3 |
 | `sqlite`, `redis`, `dynamodb`, `kinesis`, `sqs`, `sns`, `kafka`, `rabbitmq` | planned | nothing written | — |
 
 An unknown `type:` is **refused at startup**, naming what *this binary* carries.
 A gateway that starts on a sink it does not have is one that drops events for a
 reason nobody can see.
 
-**Two of the six are unproven end to end**, and the table says so rather than
+**Two of the seven are unproven end to end**, and the table says so rather than
 letting the word "runs" carry a claim nobody checked. BigQuery and Redshift have
 no local emulator, so what is tested is the config, the refusals and the driver
 underneath — which is already covered by the SDK's own suite. The first
@@ -577,6 +578,72 @@ intersected with what the batch carries, **before** touching the server — so a
 unknown field is refused with the message that fixes it instead of failing
 mid-`COPY`, and a field one event omits is written as `NULL`.
 
+### Writing to Iceberg
+
+```yaml
+catalogs:
+  lake:
+    type: sql                          # or rest, with uri: and credential_from:
+    dsn_from: LAKE_CATALOG_DSN
+    warehouse: s3://lake/warehouse
+    io:
+      s3.endpoint: http://seaweedfs:8333
+      s3.access-key-id_from: LAKE_S3_KEY
+      s3.secret-access-key_from: LAKE_S3_SECRET
+streams:
+  - name: events
+    buffer:
+      flush: {every: 5m, records: 50000}   # every flush is a snapshot
+    sink:
+      type: iceberg
+      catalog: lake
+      table: bronze.events               # namespace.table; it must already exist
+      write: append                      # the only mode
+```
+
+`gateway/sink/iceberg/example.yaml` is the whole file, and a test loads it.
+
+**Every flush is one snapshot**, appended by `sdk/iceberg` with the batch key in
+the snapshot's summary. A table gets slower to plan with each snapshot, so the
+sink refuses a `buffer.flush.every` under one minute. `records` ends a batch
+too: set it high enough that the window, not the count, is what flushes. Five
+minutes is 288 snapshots a day.
+
+**The gateway does not create the table.** Its partitioning and types are its
+owner's decision, made once with the SDK (`iceberg.Table` with `CreateTable`).
+A table that is not there stops the startup, and an `auto_table` routing into
+`iceberg` is refused. The table needs:
+
+- `ingestion_id` (string), which the gateway stamps on every event;
+- a column for each field the events carry. A field the table does not have is
+  refused by name and the batch goes to the dead letter, because appending
+  without it would drop it silently. A column no event carries is null.
+
+**A commit whose answer is lost is not buried.** When the gateway gives up on a
+write it asks the sink whether the batch landed, and the sink looks for a
+snapshot carrying the batch's key. A resend from the dead letter carries the
+original key, so it lands once.
+
+**`write: append` only.** `merge` needs equality deletes, which the sink does
+not write yet; it is refused by name, and so is a field of another sink
+(`dataset`, `dsn_from`, ...) in the block.
+
+**It is in the full image and not in `-slim`.** The sink is a module of its
+own, `brevis.sh/brevis/gateway/sink/iceberg`, because it brings Arrow and
+iceberg-go. A gateway of your own that does not import it carries none of that,
+not even in `go.sum`. One that does registers the sink and the file IO of its
+warehouse:
+
+```go
+import (
+    _ "github.com/apache/iceberg-go/io/gocloud/s3"   // the warehouse's scheme
+    "brevis.sh/brevis/gateway/sink/iceberg"
+)
+
+sinks.MustRegister(iceberg.Sink, iceberg.New)
+sinks.MustRegisterLocator(iceberg.Sink, iceberg.Locate)
+```
+
 ## Which sinks a binary carries, and what that weighs
 
 The sinks are **compiled in**, like the hooks, and the binary registers what it
@@ -602,8 +669,11 @@ It is worth what it sounds like:
 
 | build | packages | binary |
 |---|---|---|
-| all six sinks, both object stores | 864 | 48.9 MB |
-| postgres + local `files` | 232 | **10.0 MB** |
+| every sink, both object stores | 1,118 | 107.0 MB |
+| postgres + local `files` | 240 | **12.1 MB** |
+
+Measured 2026-12-14, linux/amd64, with the Dockerfile's flags. The Iceberg sink
+is 166 of those packages and 38 MB of that binary: Arrow and iceberg-go.
 
 Object stores are a **second** registry, because a scheme is not a destination:
 `files` is one sink that writes to a directory, to `gs://` and to `s3://`, and a
@@ -619,7 +689,7 @@ gateway.Main(hooks, gateway.WithSinks(sinks), gateway.WithStores(stores))
 
 | image | carries | size |
 |---|---|---|
-| `brevissh/brevis-gateway:X` | six sinks, S3 and GCS, Redis and memcached | 55 MB |
+| `brevissh/brevis-gateway:X` | every sink (Iceberg included), S3 and GCS, Redis and memcached | 55 MB |
 | `brevissh/brevis-gateway:X-slim` | `postgres`, `auto_table`, local `files` | **12.4 MB** |
 
 Both from one build of one tree, so the two tags are always the same commit.
@@ -1105,9 +1175,9 @@ These, and every other per-driver rule, are checked by the **driver** and not by
 the parser — because which drivers exist is a property of the binary now. Both
 run before the listener opens.
 
-**`catalogs:` is optional, and nothing in the published image uses it yet.** It
-names how to reach a table catalog, for a sink that writes through one, and a
-stream points at an entry with `sink.catalog`:
+**`catalogs:` is optional; the `iceberg` sink is what reads it.** It names how
+to reach a table catalog, for a sink that writes through one, and a stream
+points at an entry with `sink.catalog` (see [Writing to Iceberg](#writing-to-iceberg)):
 
 ```yaml
 catalogs:

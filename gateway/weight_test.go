@@ -49,27 +49,8 @@ func TestTheSlimBuildDoesNotCarryWhatItDoesNotRegister(t *testing.T) {
 	}
 }
 
-// The full build carries all six, which is what makes it the one that "just
-// works" -- and what makes it 49 MB.
-func TestTheFullBuildCarriesEverything(t *testing.T) {
-	deps := dependenciesOf(t, "./cmd/gateway")
-	for _, required := range []string{
-		"github.com/jackc/pgx/v5",
-		"github.com/go-sql-driver/mysql",
-		"cloud.google.com/go/pubsub",
-		"cloud.google.com/go/bigquery",
-		"cloud.google.com/go/storage",
-		"github.com/aws/aws-sdk-go-v2/service/s3",
-		"github.com/redis/go-redis/v9",
-		"github.com/bradfitz/gomemcache/memcache",
-	} {
-		if !contains(deps, required) {
-			t.Errorf("the published image does not link %s, so a config naming "+
-				"its sink would be refused by an image that claims to carry it",
-				required)
-		}
-	}
-}
+// The full build's half of this, that it carries everything, is in the
+// module that builds it: cmd/gateway/weight_test.go.
 
 func dependenciesOf(t *testing.T, pkg string) []string {
 	t.Helper()

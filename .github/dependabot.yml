@@ -60,6 +60,19 @@ updates:
       gomod-minor-and-patch: { applies-to: version-updates, update-types: [minor, patch] }
       security: { applies-to: security-updates, patterns: ["*"] }
 
+  # The gateway's Iceberg sink: a module of its own, because it brings Arrow,
+  # and published from its own tag.
+  - package-ecosystem: gomod
+    directory: "/gateway/sink/iceberg"
+    schedule: { interval: weekly, day: monday, time: "09:00", timezone: America/Sao_Paulo }
+    cooldown: { default-days: 7, semver-major-days: 14 }
+    commit-message: { prefix: chore, include: scope }
+    open-pull-requests-limit: 5
+    labels: ["dependencies", "go"]
+    groups:
+      gomod-minor-and-patch: { applies-to: version-updates, update-types: [minor, patch] }
+      security: { applies-to: security-updates, patterns: ["*"] }
+
   # The CLI. It requires the PUBLISHED SDK on purpose -- `go install
   # pkg@version` refuses a module carrying replace directives -- so a bump
   # here is a bump of what a consumer installs.

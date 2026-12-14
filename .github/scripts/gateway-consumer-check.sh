@@ -35,3 +35,26 @@ if ! GOFLAGS=-mod=mod go build ./... 2>"$work/err"; then
 fi
 
 echo "✅ a consumer can build the gateway against sdk $sdk_version"
+
+# And the Iceberg sink, a module of its own that a consumer requires beside
+# the library. Its go.mod replaces the library, the SDK and sdk/iceberg with
+# the tree; a consumer gets none of the three, so all three are dropped and it
+# builds against the versions its `require` names.
+cd "$work/gateway/sink/iceberg"
+for m in brevis.sh/brevis/gateway brevis.sh/brevis/sdk brevis.sh/brevis/sdk/iceberg; do
+  go mod edit -dropreplace="$m"
+done
+required="$(awk '$1 ~ /^brevis\.sh\/brevis\// && $2 ~ /^v/ {printf "%s@%s ", $1, $2}' go.mod)"
+echo "building the Iceberg sink against the PUBLISHED $required"
+
+if ! GOFLAGS=-mod=mod go build ./... 2>"$work/err"; then
+  echo "::error::the gateway's Iceberg sink does not build against what its go.mod requires ($required)"
+  echo
+  sed 's/^/    /' "$work/err"
+  echo
+  echo "    The replace directives hide this locally. A consumer does not get them:"
+  echo "    require, in gateway/sink/iceberg/go.mod, published versions that have what the code uses."
+  exit 1
+fi
+
+echo "✅ a consumer can build the gateway's Iceberg sink against $required"

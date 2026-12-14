@@ -18,10 +18,12 @@
 // own binary with their own code -- and it is why both products have one idiom
 // rather than two. `gateway/example` is a working one.
 //
-// This binary registers ALL SIX sinks and both object stores, which is what
-// makes it 49 MB. Anyone building their own registers what they use and pays
-// for that alone: postgres and a local dead letter is 10 MB. See
-// cmd/gateway-slim, which is the same idea shipped as an image.
+// This binary registers EVERY sink and both object stores, which is what makes
+// it the largest image (docs/IMAGES.md has the sizes); Iceberg alone is +38 MB
+// on the binary, measured 2026-12-14, and that is why this is a module of its
+// own: the library never requires the Iceberg sink. Anyone building their own
+// registers what they use and pays for that alone. See cmd/gateway-slim, which
+// is the same idea shipped as an image.
 package main
 
 import (
@@ -31,12 +33,18 @@ import (
 	"brevis.sh/brevis/gateway/sink/autotable"
 	"brevis.sh/brevis/gateway/sink/bigquery"
 	"brevis.sh/brevis/gateway/sink/files"
+	"brevis.sh/brevis/gateway/sink/iceberg"
 	"brevis.sh/brevis/gateway/sink/mysql"
 	"brevis.sh/brevis/gateway/sink/postgres"
 	"brevis.sh/brevis/gateway/sink/pubsub"
 	"brevis.sh/brevis/gateway/sink/redshift"
 	"brevis.sh/brevis/gateway/store/gcs"
 	"brevis.sh/brevis/gateway/store/s3"
+
+	// Where an Iceberg table's files live: iceberg-go opens a warehouse by
+	// scheme, and only through a backend the binary imported.
+	_ "github.com/apache/iceberg-go/io/gocloud/gcs"
+	_ "github.com/apache/iceberg-go/io/gocloud/s3"
 )
 
 func main() {
@@ -48,6 +56,7 @@ func main() {
 	sinks.MustRegister(redshift.Sink, redshift.New)
 	sinks.MustRegister(files.Sink, files.New)
 	sinks.MustRegister(autotable.Sink, autotable.New)
+	sinks.MustRegister(iceberg.Sink, iceberg.New)
 
 	// What describe uses to name each destination without opening it.
 	sinks.MustRegisterLocator(pubsub.Sink, pubsub.Locate)
@@ -57,6 +66,7 @@ func main() {
 	sinks.MustRegisterLocator(redshift.Sink, redshift.Locate)
 	sinks.MustRegisterLocator(files.Sink, files.Locate)
 	sinks.MustRegisterLocator(autotable.Sink, autotable.Locate)
+	sinks.MustRegisterLocator(iceberg.Sink, iceberg.Locate)
 
 	metastores := gateway.NewMetastores()
 	metastores.MustRegister(redis.Name, redis.Open)

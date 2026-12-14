@@ -16,6 +16,21 @@ the versions follow [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Added: the full image lands streams in Iceberg tables
+
+- **`type: iceberg`**, from the new module `brevis.sh/brevis/gateway/sink/iceberg`
+  (its own changelog: `gateway/sink/iceberg/CHANGELOG.md`). Each flush is one
+  snapshot under the batch key; a commit whose answer was lost is reconciled
+  by that key and not buried. A flush window under one minute, a `write`
+  other than `append`, a table that is not there and an `auto_table` routing
+  into it are refused at startup. Documented in `docs/GATEWAY.md`, "Writing to
+  Iceberg".
+- **`gateway/cmd/gateway` is a module of its own**, the main of the full
+  image: it links the Iceberg sink and the S3 and GCS file IO of iceberg-go,
+  and the library does not require any of it. The full binary goes from 69.3
+  to 107.0 MB (linux/amd64, measured 2026-12-14); `-slim` does not change. A
+  gateway you build yourself pays for Iceberg only if it imports the sink.
+
 ### Added: a `catalogs:` block, for sinks that write through a table catalog
 
 - **`catalogs:`** (optional) names how to reach each table catalog:

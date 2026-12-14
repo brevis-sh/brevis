@@ -1,0 +1,47 @@
+# Changelog — the gateway's Iceberg sink
+
+`brevis.sh/brevis/gateway/sink/iceberg`, published from a
+`gateway/sink/iceberg/v*` tag.
+
+A module of its own because importing it costs the Arrow stack, and only a
+module boundary keeps that out of the go.mod of a gateway built without it.
+The library's versions are in [`../../CHANGELOG.md`](../../CHANGELOG.md); the
+driver underneath is [`sdk/iceberg`](../../../sdk/iceberg/CHANGELOG.md).
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
+the versions follow [SemVer](https://semver.org/).
+
+---
+
+## [Unreleased]
+
+### Added: `type: iceberg`, a stream that lands in an Iceberg table
+
+```yaml
+catalogs:
+  lake:
+    type: sql
+    dsn_from: LAKE_CATALOG_DSN
+    warehouse: s3://lake/warehouse
+streams:
+  - name: events
+    buffer:
+      flush: {every: 5m, records: 50000}
+    sink:
+      type: iceberg
+      catalog: lake
+      table: bronze.events
+      write: append
+```
+
+- Each flush is one snapshot, appended by `sdk/iceberg` with the batch key in
+  its summary.
+- `Reconcile` asks `Table.Landed` by that key, so a commit whose answer was
+  lost is counted as landed and not buried in the dead letter.
+- `Locate` names `iceberg://lake/bronze/events` without opening the catalog.
+- Refused at startup, naming the field: a `write` other than `append`, a
+  `buffer.flush.every` under one minute, an empty or undeclared `catalog`, a
+  `table` that is not `namespace.table`, a field of another sink (`dataset`,
+  `dsn_from`, ...), an `auto_table` routing here, a `*_from` whose variable is
+  empty, and a table that is not there. The gateway does not create Iceberg
+  tables: their owner does, with the SDK.
