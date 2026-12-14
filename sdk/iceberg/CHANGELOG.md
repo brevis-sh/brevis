@@ -15,6 +15,22 @@ the versions follow [SemVer](https://semver.org/).
 
 ---
 
+## [Unreleased]
+
+### Added: `Table.Landed`, whether a batch key already landed
+
+`Table.Landed(ctx, batchKey)` says whether a snapshot of the table carries the
+`WriteOptions.BatchKey` a `Write` put in its summary (`brevis.batch-key`). It
+is the question a writer that gave up on a commit asks before it calls the
+batch lost: the catalog may have accepted the commit and only the answer
+failed. The gateway's Iceberg sink asks it from `Reconcile`, so a batch that
+did land does not go to the dead letter.
+
+It reads metadata only, one table load and no data file, the same lookup the
+commit retry already made. An empty key is an error, and so is a table that
+cannot be loaded, because "I cannot tell" is not "it did not land"; a missing
+table still matches `catalog.ErrNoSuchTable` through `errors.Is`.
+
 ## [0.1.0] - 2026-11-02
 
 The first release: an append-only Iceberg destination for the SDK, in a
