@@ -13,7 +13,7 @@ the versions follow [SemVer](https://semver.org/).
 
 ---
 
-## [Unreleased]
+## [0.1.0] - 2026-12-14
 
 ### Added: `type: iceberg`, a stream that lands in an Iceberg table
 
