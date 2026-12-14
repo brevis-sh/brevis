@@ -14,6 +14,14 @@ the versions follow [SemVer](https://semver.org/).
 
 ---
 
+## [0.37.1] — 2026-12-14
+
+### Changed: Go 1.27, iceberg-go v0.8.0 and dependencies
+
+- The module declares `go 1.27.0` (it was 1.26.0), the same as every other module in the repository. A program that embeds the gateway builds with Go 1.27 or newer.
+- The Iceberg sink (`gateway/sink/iceberg` 0.1.1) runs on iceberg-go v0.8.0 through `sdk/iceberg` 0.2.1. A stream lands exactly as before.
+- The AWS SDK goes to 1.49.0 and Arrow to v18. These are minor and patch updates, and nothing a stream does changes.
+
 ## [0.37.0] — 2026-12-14
 
 ### Added: the full image lands streams in Iceberg tables

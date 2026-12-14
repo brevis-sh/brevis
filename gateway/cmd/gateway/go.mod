@@ -21,7 +21,7 @@ require (
 
 require (
 	brevis.sh/brevis/sdk v0.88.0 // indirect
-	brevis.sh/brevis/sdk/iceberg v0.2.1-0.20261214220726-c622f9445a03 // indirect
+	brevis.sh/brevis/sdk/iceberg v0.2.1 // indirect
 	cel.dev/expr v0.25.3 // indirect
 	cloud.google.com/go v0.123.0 // indirect
 	cloud.google.com/go/auth v0.24.4 // indirect

@@ -5,10 +5,6 @@
 // It requires the PUBLISHED library and sdk/iceberg; the replaces are for
 // working in this tree, and gateway-consumer-check.sh drops them to prove the
 // module builds against the proxy.
-//
-// sdk/iceberg is a pseudo-version of the commit that moved it to iceberg-go
-// v0.8.0 until sdk/iceberg/v0.2.1 is tagged; it becomes that tag before this
-// module is tagged itself: a release does not require a pseudo-version.
 module brevis.sh/brevis/gateway/sink/iceberg
 
 go 1.27.0
@@ -22,7 +18,7 @@ replace (
 require (
 	brevis.sh/brevis/gateway v0.37.0
 	brevis.sh/brevis/sdk v0.88.0
-	brevis.sh/brevis/sdk/iceberg v0.2.1-0.20261214220726-c622f9445a03
+	brevis.sh/brevis/sdk/iceberg v0.2.1
 	github.com/apache/iceberg-go v0.8.0
 	github.com/aws/aws-sdk-go-v2 v1.49.0
 	github.com/aws/aws-sdk-go-v2/config v1.33.27

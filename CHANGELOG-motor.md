@@ -16,7 +16,7 @@ The engine's tag is `vX.Y.Z`, with no prefix; the SDK's carries `sdk/`.
 
 ---
 
-## [0.52.0] — 2026-12-12
+## [0.52.0] — 2026-12-14
 
 ### Added: an agent can manage API tokens
 
@@ -25,6 +25,14 @@ The engine's tag is `vX.Y.Z`, with no prefix; the SDK's carries `sdk/`.
 - **An mcp token hands out only scopes it holds.** Creating a token with another scope is refused, and so is rotating one that has it, since a rotation answers a secret too: `token_scope_not_held`. The caller's secret is looked up in the table on each of these calls and must be its token's current one (`token_not_current`): a secret just revoked or rotated away cannot make itself a successor in the 30 seconds `/mcp` may still know it, nor during a rotation's grace.
 - **What it does not limit:** `tokens_write` can create a token for any gateway, and for any SQL API as any tenant. A token an agent created stays in force when the agent's own is revoked.
 - **No tool deletes a token.** Revoking ends it; deleting the row stays in the console.
+
+### Fixed: the trigger's go-back redirect stays on this site
+
+- When an idempotency collision sends a manual trigger back where it came from, the Referer's path now goes through `auth.Target`, the guard the login's `next` already uses. A path of `//host` used to pass, and a browser reads that as another site (code scanning, gosec G710).
+
+### Changed: the image is on Alpine 3.25
+
+- The runtime base moves from Alpine 3.24 to 3.25. The engine does nothing differently.
 
 ## [0.51.0] — 2026-12-11
 

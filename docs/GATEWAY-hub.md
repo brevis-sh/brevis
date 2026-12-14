@@ -12,15 +12,15 @@ POST /v1/clicks  →  decode  →  hook  →  ingestion_id  →  batch  →  202
 ```bash
 docker run -p 8080:8080 \
   -v ./gateway.yaml:/etc/brevis/gateway.yaml:ro \
-  brevissh/brevis-gateway:0.37.0-slim
+  brevissh/brevis-gateway:0.37.1-slim
 ```
 
 ## Tags
 
 | tag | carries | pull |
 |---|---|---|
-| `0.37.0` | seven sinks (Iceberg included), S3 and GCS, Redis and memcached | 31.5 MB |
-| `0.37.0-slim` | `postgres`, `auto_table`, local `files` | **5.5 MB** |
+| `0.37.1` | seven sinks (Iceberg included), S3 and GCS, Redis and memcached | 31.5 MB |
+| `0.37.1-slim` | `postgres`, `auto_table`, local `files` | **5.5 MB** |
 
 Sizes are the compressed amd64 image in MB, as `docker pull` counts them;
 arm64 is about 10% smaller.

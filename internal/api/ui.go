@@ -1165,7 +1165,9 @@ func backTo(r *http.Request) string {
 			target = "/workflows"
 		}
 	}
-	return target
+	// A Referer path of "//host" or "/\host" is another site to a browser;
+	// auth.Target refuses those, as it does for the login's next.
+	return auth.Target(target)
 }
 
 // parseSameHost accepts the Referer only when it points at this same host.
