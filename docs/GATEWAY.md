@@ -1105,6 +1105,27 @@ These, and every other per-driver rule, are checked by the **driver** and not by
 the parser — because which drivers exist is a property of the binary now. Both
 run before the listener opens.
 
+**`catalogs:` is optional, and nothing in the published image uses it yet.** It
+names how to reach a table catalog, for a sink that writes through one, and a
+stream points at an entry with `sink.catalog`:
+
+```yaml
+catalogs:
+  lake:
+    type: sql                      # or rest, with uri:
+    dsn_from: LAKE_CATALOG_DSN     # the variable holding the catalog database's DSN
+    warehouse: s3://lake/warehouse
+    io:                            # the file IO's properties, as written
+      s3.endpoint: http://seaweedfs:8333
+      s3.secret-access-key_from: LAKE_S3_SECRET
+```
+
+The block is checked at load: an unknown `type`, a REST catalog without `uri`,
+a SQL catalog without `dsn_from`, and a `sink.catalog` that names no entry are
+refused. So is an `io` key that holds a credential without the `_from` suffix,
+because `io` is passed on as written and the value would be the secret, in git.
+The block is not published in the manifest.
+
 ## The hook is Go, compiled in
 
 ```go

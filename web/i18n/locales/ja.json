@@ -991,6 +991,7 @@
   "streamcfg.retry.max_backoff": "最長の待機",
   "streamcfg.sink.allow": "許可するプレフィックス",
   "streamcfg.sink.attributes": "ペイロードと一緒に送る属性",
+  "streamcfg.sink.catalog": "テーブルカタログ",
   "streamcfg.sink.dataset": "データセット",
   "streamcfg.sink.dsn_from": "接続情報の読み取り元",
   "streamcfg.sink.max_new_per_hour": "1時間あたりの新規テーブル数",

@@ -991,6 +991,7 @@
   "streamcfg.retry.max_backoff": "सबसे लंबी प्रतीक्षा",
   "streamcfg.sink.allow": "स्वीकृत prefix",
   "streamcfg.sink.attributes": "payload के साथ भेजे गए एट्रिब्यूट",
+  "streamcfg.sink.catalog": "टेबल कैटलॉग",
   "streamcfg.sink.dataset": "Dataset",
   "streamcfg.sink.dsn_from": "कनेक्शन यहाँ से पढ़ा जाता है",
   "streamcfg.sink.max_new_per_hour": "प्रति घंटा नई टेबल",

@@ -14,6 +14,39 @@ the versions follow [SemVer](https://semver.org/).
 
 ---
 
+## [Unreleased]
+
+### Added: a `catalogs:` block, for sinks that write through a table catalog
+
+- **`catalogs:`** (optional) names how to reach each table catalog:
+  `type` (`rest` or `sql`), `uri`, `warehouse`, `dsn_from`,
+  `credential_from`, `token_from` and `io`, the file IO properties. It is
+  read and checked at load and opened by nobody: no sink in this release
+  uses it. The Iceberg sink that will, `gateway/sink/iceberg`, is a module
+  of its own, so this library's `go.mod` gains no requirement, and a test
+  now fails if it ever requires iceberg-go.
+- **`sink.catalog`** names one of them. A name the block does not declare is
+  refused at load; whether a sink needs one is its driver's to say. The
+  console labels it "Table catalog".
+- A REST catalog with no `uri`, a SQL catalog with no `dsn_from`, an unknown
+  `type`, and an `io` key that holds a credential (`secret`, `token`,
+  `access-key`...) without the `_from` suffix are refused at load, naming the
+  field. The `catalogs:` block is not in the manifest: `describe` publishes
+  streams, and the block is the gateway's.
+- **`gateway.Build`** carries the stream's `Flush` window, defaults filled
+  in, and the file's `Catalogs`: what a driver needs to refuse a window it
+  cannot live with and to find its catalog.
+
+### Fixed: `Reconcile` is asked under the batch key
+
+- A sink that gave up on a write was asked whether it landed on a context
+  without the batch's key, for live traffic: the key was only on the send's
+  context, and the reconcile runs on its parent for its own budget. The
+  BigQuery sink never noticed, because it asks about the load job named on
+  the error. A sink with no job to name can only find its write by the key,
+  and would have buried a batch that landed. The key now rides on the
+  reconcile's context; a resend already carried it.
+
 ## [0.36.0] — 2026-12-09
 
 ### Added: a stream can ask to be an MCP tool

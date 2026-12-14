@@ -880,6 +880,7 @@
   "streamcfg.retry.max_backoff": "Espera máxima",
   "streamcfg.sink.allow": "Prefixos aceitos",
   "streamcfg.sink.attributes": "Atributos enviados junto",
+  "streamcfg.sink.catalog": "Catálogo de tabelas",
   "streamcfg.sink.dataset": "Dataset",
   "streamcfg.sink.dsn_from": "Conexão lida de",
   "streamcfg.sink.max_new_per_hour": "Novas tabelas por hora",

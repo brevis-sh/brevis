@@ -1,6 +1,7 @@
 package gateway_test
 
 import (
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -296,6 +297,40 @@ func TestASinkThisBinaryDoesNotCarryIsRefusedByName(t *testing.T) {
 	}
 }
 
+// A sink is built knowing its stream's flush window and the file's catalogs: a
+// driver whose every write is a snapshot refuses a window it cannot live with,
+// and one that writes through a catalog has to find it.
+func TestASinkIsBuiltWithItsFlushWindowAndTheCatalogs(t *testing.T) {
+	var got gateway.Build
+	sinks := gateway.NewSinks()
+	sinks.MustRegister(files.Sink, files.New)
+	sinks.MustRegister("catalogued", func(b gateway.Build) (gateway.Sinker, error) {
+		got = b
+		return nil, fmt.Errorf("captured")
+	})
+
+	cfg, err := load(t, withSink("{type: catalogued, catalog: lake}")+
+		"catalogs:\n  lake: {type: sql, dsn_from: LAKE_DSN, warehouse: s3://lake/warehouse}\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := gateway.New(cfg, nil, gateway.WithSinks(sinks)); err == nil {
+		t.Fatal("the capturing sink was not built")
+	}
+	if got.Flush.Every != time.Minute {
+		t.Errorf("Build.Flush.Every is %s, and the stream flushes every 1m", got.Flush.Every)
+	}
+	if got.Flush.Records == 0 {
+		t.Error("Build.Flush.Records is zero: the default the stream runs with did not reach the sink")
+	}
+	if got.Catalogs["lake"].Warehouse != "s3://lake/warehouse" {
+		t.Errorf("Build.Catalogs did not carry the file's block: %+v", got.Catalogs)
+	}
+	if got.Sink.Catalog != "lake" {
+		t.Errorf("Build.Sink.Catalog is %q", got.Sink.Catalog)
+	}
+}
+
 // A bucket path in a binary with no object store is refused at startup.
 //
 // The slim image has no AWS SDK, so `s3://` cannot work in it. Failing here is
@@ -412,6 +447,81 @@ func TestADuplicateHookIsRefused(t *testing.T) {
 	}
 	if err := hooks.Register("enrich", fn); err == nil {
 		t.Error("the second registration silently replaced the first")
+	}
+}
+
+// The catalogs block is checked where the file is read, whoever uses it: the
+// gateway opens no catalog itself, but a block it cannot reach through, or
+// one that puts a secret in git, is wrong before any sink asks.
+func TestTheCatalogsBlockRefusesWhatItCanSee(t *testing.T) {
+	for _, c := range []struct {
+		name, catalogs, sink, says string
+	}{
+		{
+			name:     "a catalog type nothing implements",
+			catalogs: "  lake: {type: glue}\n",
+			says:     "`catalogs.lake.type` is \"glue\" (use rest or sql)",
+		},
+		{
+			name:     "a REST catalog with no server",
+			catalogs: "  lake: {type: rest}\n",
+			says:     "`catalogs.lake.uri`",
+		},
+		{
+			name:     "a SQL catalog with no database",
+			catalogs: "  lake: {type: sql}\n",
+			says:     "`catalogs.lake.dsn_from`",
+		},
+		{
+			// The key is passed to the FileIO as written, so the value would be
+			// the secret itself, in git.
+			name:     "a secret written into io",
+			catalogs: "  lake: {type: sql, dsn_from: LAKE_DSN, io: {s3.secret-access-key: hunter2}}\n",
+			says:     "`s3.secret-access-key_from`",
+		},
+		{
+			name:     "a sink naming a catalog nobody declared",
+			catalogs: "  lake: {type: sql, dsn_from: LAKE_DSN}\n",
+			sink:     "catalog: warehouse, ",
+			says:     "`sink.catalog` is \"warehouse\", and `catalogs` declares only lake",
+		},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			yaml := strings.Replace(valid, "sink: {", "sink: {"+c.sink, 1) + "catalogs:\n" + c.catalogs
+			_, err := load(t, yaml)
+			if err == nil {
+				t.Fatal("it was accepted")
+			}
+			if !strings.Contains(err.Error(), c.says) {
+				t.Errorf("the refusal does not say %q: %v", c.says, err)
+			}
+		})
+	}
+}
+
+// A file with no catalogs block is the file of every gateway that exists, and
+// one with a block and no sink using it is a gateway somebody is preparing.
+// Both load, and a secret named by `_from` is the way to write one.
+func TestACatalogsBlockLoadsWhenItIsWellFormed(t *testing.T) {
+	cfg, err := load(t, valid+`catalogs:
+  lake:
+    type: sql
+    dsn_from: LAKE_DSN
+    warehouse: s3://lake/warehouse
+    io: {s3.endpoint: "http://seaweedfs:8333", s3.secret-access-key_from: LAKE_S3_SECRET}
+  shared:
+    type: rest
+    uri: https://catalog.example.com/api/catalog
+    credential_from: LAKE_REST_CREDENTIAL
+`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := cfg.Catalogs["lake"].IO["s3.secret-access-key_from"]; got != "LAKE_S3_SECRET" {
+		t.Errorf("io lost the variable's name: %q", got)
+	}
+	if _, err := load(t, valid); err != nil {
+		t.Errorf("a file with no catalogs block was refused: %v", err)
 	}
 }
 

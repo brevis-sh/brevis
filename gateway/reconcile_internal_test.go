@@ -358,3 +358,56 @@ func TestTheReasonIsTheJobsFailureWhenThatIsWhatWasLearned(t *testing.T) {
 		t.Errorf("the reason does not say why the job failed: %q", reason)
 	}
 }
+
+// keyLookupSink is an Iceberg-like sink: no job to name, so it finds a write it
+// gave up on by the batch key its commit stamped on the snapshot.
+type keyLookupSink struct {
+	mu                    sync.Mutex
+	written, reconciledAs string
+}
+
+func (*keyLookupSink) Describe() string { return "key-lookup" }
+func (k *keyLookupSink) Write(ctx context.Context, _ []sdk.Envelope) (int64, error) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.written = BatchKeyOf(ctx)
+	return 0, errors.New("commit: the catalog did not answer")
+}
+func (k *keyLookupSink) Reconcile(ctx context.Context, cause error) (Reconciliation, error) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.reconciledAs = BatchKeyOf(ctx)
+	return Reconciliation{Cause: cause}, nil
+}
+
+// Reconcile is asked under the key the write was made under. It runs on the
+// parent context, for its own budget, and live traffic's parent never carried
+// a key: a sink that can only look a batch up by its key was asked about no
+// batch at all, and buried one that had landed.
+func TestReconcileIsAskedUnderTheBatchKey(t *testing.T) {
+	for name, parent := range map[string]context.Context{
+		"live traffic": context.Background(),
+		"a resend":     WithBatchKey(context.Background(), "the-original-key"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			sink := &keyLookupSink{}
+			p := &pipe{
+				stream:  Stream{Name: "ingestion", Retry: Retry{Attempts: 1, Backoff: time.Millisecond, MaxBackoff: time.Millisecond}},
+				sink:    sink,
+				dead:    &recordingDead{},
+				metrics: NewMetrics(),
+			}
+			_ = p.send(parent, []sdk.Envelope{{Payload: map[string]any{"id": "e-1"}}})
+
+			if sink.written == "" {
+				t.Fatal("the write carried no batch key")
+			}
+			if want := BatchKeyOf(parent); want != "" && sink.written != want {
+				t.Errorf("a resend wrote under %q, not its original key %q", sink.written, want)
+			}
+			if sink.reconciledAs != sink.written {
+				t.Errorf("Reconcile was asked under %q; the write was made under %q", sink.reconciledAs, sink.written)
+			}
+		})
+	}
+}
