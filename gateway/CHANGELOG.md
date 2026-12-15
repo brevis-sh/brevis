@@ -14,7 +14,7 @@ the versions follow [SemVer](https://semver.org/).
 
 ---
 
-## [Unreleased]
+## [0.38.0] — 2026-12-15
 
 ### Added: `gateway maintain`, the upkeep a destination needs and serving does not do
 
@@ -36,7 +36,10 @@ the versions follow [SemVer](https://semver.org/).
   read leaves the stream unmaintained, with an error.
 
 No sink implements `Maintainer` in this release's library; the Iceberg sink
-does, in its own module.
+does, in its own module, and the full image carries it: there `gateway
+maintain` compacts each Iceberg stream's table, merges its manifests, expires
+old snapshots and removes orphan files.
+`deployments/kubernetes/gateway-maintain-cronjob.yaml` runs it hourly.
 
 ## [0.37.1] — 2026-12-14
 
