@@ -16,9 +16,7 @@ replace (
 )
 
 require (
-	// The gateway's MaintainRequest is on master and not yet in a tag: a
-	// pseudo-version until gateway/v0.38.0, then the tag, before this module's.
-	brevis.sh/brevis/gateway v0.37.2-0.20261215105131-05ffe21f1f5f
+	brevis.sh/brevis/gateway v0.38.0
 	brevis.sh/brevis/sdk v0.88.0
 	brevis.sh/brevis/sdk/iceberg v0.3.0
 	github.com/apache/iceberg-go v0.8.0

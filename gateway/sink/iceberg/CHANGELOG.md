@@ -13,7 +13,7 @@ the versions follow [SemVer](https://semver.org/).
 
 ---
 
-## [Unreleased]
+## [0.2.0] - 2026-12-15
 
 ### Added: the sink maintains its table, for `gateway maintain`
 
@@ -24,8 +24,7 @@ expiry, orphan removal) and prints one line of what it did. The request's
 letter has a batch no resend delivered, because a resend finds its batch by
 the key in the snapshots. `DryRun` reports and changes nothing.
 
-The module requires `sdk/iceberg` v0.3.0, and the gateway at master until
-`gateway/v0.38.0` is tagged.
+The module requires `sdk/iceberg` v0.3.0 and `gateway` v0.38.0.
 
 ## [0.1.1] - 2026-12-14
 
