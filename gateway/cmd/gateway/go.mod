@@ -14,7 +14,7 @@ replace (
 )
 
 require (
-	brevis.sh/brevis/gateway v0.37.2-0.20261215105131-05ffe21f1f5f
+	brevis.sh/brevis/gateway v0.38.0
 	brevis.sh/brevis/gateway/sink/iceberg v0.1.0
 	github.com/apache/iceberg-go v0.8.0
 )
