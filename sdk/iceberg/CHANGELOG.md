@@ -15,7 +15,7 @@ the versions follow [SemVer](https://semver.org/).
 
 ---
 
-## [Unreleased]
+## [0.3.0] - 2026-12-14
 
 ### Added: `Table.Plan`, what a reader of a snapshot reads
 
