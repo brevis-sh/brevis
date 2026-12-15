@@ -140,9 +140,10 @@ func TestAnUnknownTypeOrAMissingFieldIsRefusedByName(t *testing.T) {
 		c    Catalog
 		want []string
 	}{
-		{Catalog{Name: "lake", Type: "glue"}, []string{`"lake"`, "Type", `"glue"`, "rest", "sql"}},
+		{Catalog{Name: "lake", Type: "glue"}, []string{`"lake"`, "Type", `"glue"`, "rest", "sql", "sqlite"}},
 		{Catalog{Name: "lake", Type: REST}, []string{`"lake"`, "URI"}},
 		{Catalog{Name: "lake", Type: SQL}, []string{`"lake"`, "DSN"}},
+		{Catalog{Name: "lake", Type: SQLite}, []string{`"lake"`, "DSN", "database file"}},
 		{Catalog{Type: REST, URI: "http://x"}, []string{"Name"}},
 	}
 	for _, c := range cases {
