@@ -696,6 +696,28 @@ jobs:
             fi
           done
 
+      # The same S3 and the same httpfs, from the step above: a project's
+      # brevis.yaml names the keys by their variables and httpfs by
+      # `extensions:`, and the build reads on S3 what it landed there.
+      - name: Integration - brevis-sql-lake builds a project on S3
+        env:
+          BREVIS_DUCK_TEST_S3_ENDPOINT: http://localhost:9000
+          BREVIS_DUCK_TEST_EXTENSIONS: ${{ runner.temp }}/duckdb-extensions
+          AWS_REGION: us-east-1
+          AWS_ACCESS_KEY_ID: brevis
+          AWS_SECRET_ACCESS_KEY: brevis-secret
+          CGO_ENABLED: "1"
+        run: |
+          cd sql/lake
+          out=$(go test -tags duckdb_arrow -v -timeout 10m -run Integration ./... 2>&1) || {
+            echo "$out"; exit 1;
+          }
+          echo "$out"
+          if ! echo "$out" | grep -q "^--- PASS: TestIntegrationABuildOnS3 "; then
+            echo "::error::TestIntegrationABuildOnS3 did not run; its variable did not reach it"
+            exit 1
+          fi
+
       # Pinned to the version the spike measured (S2, 2026-11-02), as a
       # tarball from the release and not through an install script that
       # would hand us whatever is newest on the morning something breaks.
@@ -1268,6 +1290,19 @@ jobs:
           GOEXPERIMENT=cgocheck2 go test -tags duckdb_arrow -count=1 ./...
           echo "✅ sdk/duck builds and passes, with -race and cgocheck2, in $(( $(date +%s) - start ))s"
 
+      - name: Build and test brevis-sql-lake
+        run: |
+          # brevis-sql with DuckDB in it, so a module of its own and with cgo,
+          # tested the way sdk/duck is. `cd sql && go test ./...` does not
+          # reach it: a nested go.mod is another module.
+          cd sql/lake
+          start=$(date +%s)
+          export CGO_ENABLED=1
+          go vet -tags duckdb_arrow ./...
+          go test -tags duckdb_arrow -race -count=1 ./...
+          GOEXPERIMENT=cgocheck2 go test -tags duckdb_arrow -count=1 ./...
+          echo "✅ brevis-sql-lake builds and passes, with -race and cgocheck2, in $(( $(date +%s) - start ))s"
+
       - name: Build and test brevis-sql
         run: |
           # Its own module, and it reached master with no CI at all: every job
@@ -1369,6 +1404,13 @@ jobs:
         with:
           version: v2.13.2
           working-directory: sdk/duck
+          args: --timeout=5m --build-tags=duckdb_arrow
+
+      - name: Lint brevis-sql-lake
+        uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.13.2
+          working-directory: sql/lake
           args: --timeout=5m --build-tags=duckdb_arrow
 
       # It is a module of its own, and it was never linted: four errcheck
