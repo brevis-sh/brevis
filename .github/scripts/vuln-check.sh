@@ -23,9 +23,11 @@ GOVULNCHECK_VERSION="${GOVULNCHECK_VERSION:-v1.11.0}"
 
 failed=0
 # testdata modules are fixtures a test builds, not code anybody ships.
+# duckdb_arrow is sdk/duck's build tag (duckdb-go's Arrow API); without it that
+# module does not compile, and no other module has a file under it.
 while IFS= read -r mod; do
   dir="$(dirname "$mod")"
-  if out="$(cd "$dir" && go run "golang.org/x/vuln/cmd/govulncheck@$GOVULNCHECK_VERSION" ./... 2>&1)"; then
+  if out="$(cd "$dir" && go run "golang.org/x/vuln/cmd/govulncheck@$GOVULNCHECK_VERSION" -tags duckdb_arrow ./... 2>&1)"; then
     echo "✅ $dir"
   else
     echo "::error::$dir calls a known vulnerability (or govulncheck could not run)"

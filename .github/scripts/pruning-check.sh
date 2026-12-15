@@ -185,7 +185,7 @@ run check "files" \
   "	\"$MODULO/from\"
 	\"$MODULO/to\"" \
   "_ = from.Files{}; _ = to.Files{}" \
-  "jackc/pgx cloud.google.com aws-sdk-go apache/arrow-go apache/iceberg-go" \
+  "jackc/pgx cloud.google.com aws-sdk-go apache/arrow-go apache/iceberg-go duckdb" \
   240
 
 run check "postgres" \
@@ -296,6 +296,10 @@ run check "pubsub" \
 # warehouse does not compile the S3 blob driver. If s3blob shows up here, the
 # module started importing it for everyone.
 #
+# Nor DuckDB, here or in `files` above: sdk/duck is the one module with cgo,
+# and a consumer of the SDK or of the Iceberg destination that compiled it
+# would need a C++ toolchain to build and libstdc++ to run.
+#
 # 2026-12-11: 706 packages in CI, and the ceiling goes from 690 to 734. No new
 # module came in. sdk/go.mod moved nine requirements forward, and the graph
 # under this consumer moved with them: goccy/go-json 0.10.6 -> 0.12.0 split
@@ -306,7 +310,7 @@ run check "pubsub" \
 run check "iceberg" \
   "	\"$MODULO/iceberg\"" \
   "_ = iceberg.Table{}" \
-  "cloud.google.com/go/bigquery cloud.google.com/go/pubsub gocloud.dev/blob/s3blob" \
+  "cloud.google.com/go/bigquery cloud.google.com/go/pubsub gocloud.dev/blob/s3blob duckdb" \
   734 \
   "iceberg"
 
