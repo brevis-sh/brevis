@@ -14,6 +14,26 @@ the versions follow [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Added: `Session.Land`, a query's rows written to an Iceberg table
+
+`s.Land(ctx, query, into, filter, opt)` runs the query and writes its rows
+with `iceberg.Table.Overwrite`: in place of what `filter` matches, every row
+when it is nil, with `opt.BatchKey` making a replay write nothing.
+
+- **The table decides the types, not DuckDB.** Each of the table's columns
+  comes out of the query `CAST` to the table's type: DuckDB returns a sum of
+  integers as `decimal(38,0)` and every column as nullable, and the table may
+  say `long` and required. A column the query has and the table does not, or
+  the reverse, is refused by name; `Land` never alters a table. A table that
+  does not exist is created from the query's own types when `CreateTable`
+  says so.
+- **A NULL in a required column fails the write, naming the column.**
+  Checked here because nothing below does: without it, iceberg-go writes the
+  NULL into the required column without an error.
+- **The rows are copied out of DuckDB one batch at a time.** A batch from
+  DuckDB is C memory freed with the batch, and iceberg-go keeps a string
+  partition value read from a batch until the commit.
+
 ### Added: a DuckDB session that reads Iceberg tables by name
 
 `duck.Open(ctx, duck.Options{...}, duck.Source{Name: "bronze.events", Table: t})`

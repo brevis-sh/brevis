@@ -12,6 +12,7 @@ module brevis.sh/brevis/sdk/duck
 go 1.27.0
 
 require (
+	brevis.sh/brevis/sdk v0.88.0
 	brevis.sh/brevis/sdk/iceberg v0.4.0
 	github.com/apache/arrow-go/v18 v18.9.0
 	github.com/apache/iceberg-go v0.8.0
@@ -19,7 +20,6 @@ require (
 )
 
 require (
-	brevis.sh/brevis/sdk v0.88.0 // indirect
 	cloud.google.com/go v0.123.0 // indirect
 	filippo.io/edwards25519 v1.2.0 // indirect
 	github.com/RoaringBitmap/roaring/v2 v2.30.0 // indirect
