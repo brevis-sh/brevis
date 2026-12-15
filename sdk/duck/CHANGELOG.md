@@ -12,7 +12,7 @@ the versions follow [SemVer](https://semver.org/).
 
 ---
 
-## [Unreleased]
+## [0.1.0] - 2026-12-15
 
 ### Added: sources on S3
 
