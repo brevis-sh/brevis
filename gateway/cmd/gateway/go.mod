@@ -20,7 +20,7 @@ require (
 )
 
 require (
-	brevis.sh/brevis/sdk v0.88.0 // indirect
+	brevis.sh/brevis/sdk v0.90.0 // indirect
 	brevis.sh/brevis/sdk/iceberg v0.3.0 // indirect
 	cel.dev/expr v0.25.3 // indirect
 	cloud.google.com/go v0.123.0 // indirect

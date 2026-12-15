@@ -74,7 +74,12 @@ var (
 	_ sdk.Writer     = Table{}
 	_ sdk.Locator    = Table{}
 	_ sdk.Configured = Table{}
+	_ sdk.BatchKeyer = Table{}
 )
+
+// TakesBatchKey says sdk.Target.BatchKey reaches this table: Write commits a
+// key once, so a replay of the same sdk.Load lands nothing.
+func (Table) TakesBatchKey() {}
 
 // Describe names the table the way Spark and Trino do, catalog.namespace.table.
 func (t Table) Describe() string {

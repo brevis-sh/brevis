@@ -185,7 +185,7 @@ inverse — pgx's path types every value, and `database/sql`'s passes `any` alon
 | `Columns` (the declaration) | yes | yes | yes | yes | yes | yes |
 | the two ingestion columns | from `Transform`; `NOT NULL` when declared | from `Transform` | from `Transform` | from `Transform` | from `Transform` | from `Transform`; required when declared |
 | `Dedup: DedupMerge` | yes, through `MERGE` | **refused** | `ON CONFLICT` | `INSERT ... ON DUPLICATE KEY UPDATE` | `MERGE` | **refused** — `BatchKey` makes a replay land once |
-| `Target.BatchKey` | yes, the load job is named after it | **refused** | **refused** | **refused** | from the `sdk/iceberg` release that requires this SDK; `Write` already commits `WriteOptions.BatchKey` once |
+| `Target.BatchKey` | yes, the load job is named after it | **refused** | **refused** | **refused** | yes, committed once |
 | creating the destination | `CreateTable`, `CreateSQL` | creates the directory | **no** | **no** | **no** | `CreateTable` from `Schema`, and the namespace |
 | partitioning | by day on `ingestion_loaded_at` | `PartitionBy` becomes `field=value/` | not applicable | not applicable | not applicable | `day(PartitionBy)`; an existing table has to match |
 | clustering | `ClusterBy` | not applicable | not applicable | not applicable | not applicable | not applicable |
@@ -267,7 +267,7 @@ apart from the SDK; see `sdk/iceberg/CHANGELOG.md`.
 | `PartitionBy` | `day(column)` on a created table; an existing table has to have exactly that |
 | `CreateTable` | three-state like BigQuery's: `nil` lets the engine decide; needs `Schema` |
 | `CommitRetries`, `CommitWithin` | a conflicting commit is retried with backoff; ten attempts in thirty seconds by default |
-| `BatchKey` (in `WriteOptions`) | goes into the snapshot summary as `brevis.batch-key`; the same key twice is one snapshot and `Strategy: "already-committed"` |
+| `BatchKey` (`Target.BatchKey`, or `WriteOptions.BatchKey` to `Write`) | goes into the snapshot summary as `brevis.batch-key`; the same key twice is one snapshot and `Strategy: "already-committed"` |
 | `Delete(ctx, filter, opt)` | removes the rows an iceberg-go expression matches, copy-on-write: files are rewritten, no delete file is written; a table set to `merge-on-read` is refused; takes `BatchKey` and refuses every other option; `RowsLoaded` is the rows removed |
 | `Overwrite(ctx, rows, filter, opt)` | replaces what the filter matches (every row when `nil`) with Arrow `rows`, copy-on-write; the rows are written once and a conflicting commit reapplies delete-and-add on the reloaded table, as two snapshots in one commit; the rows' columns must be the table's, both ways; a missing table is created from the rows' Arrow schema under `CreateTable`; takes `BatchKey`, looked for before any file is written |
 | copy-on-write | a created table sets `write.delete.mode`, `write.update.mode` and `write.merge.mode` to `copy-on-write` |
