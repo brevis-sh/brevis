@@ -14,14 +14,14 @@ replace (
 )
 
 require (
-	brevis.sh/brevis/gateway v0.37.0
+	brevis.sh/brevis/gateway v0.37.2-0.20261215105131-05ffe21f1f5f
 	brevis.sh/brevis/gateway/sink/iceberg v0.1.0
 	github.com/apache/iceberg-go v0.8.0
 )
 
 require (
 	brevis.sh/brevis/sdk v0.88.0 // indirect
-	brevis.sh/brevis/sdk/iceberg v0.2.1 // indirect
+	brevis.sh/brevis/sdk/iceberg v0.3.0 // indirect
 	cel.dev/expr v0.25.3 // indirect
 	cloud.google.com/go v0.123.0 // indirect
 	cloud.google.com/go/auth v0.24.4 // indirect

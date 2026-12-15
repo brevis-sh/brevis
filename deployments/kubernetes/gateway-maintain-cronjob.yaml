@@ -1,0 +1,73 @@
+# Keeping the gateway's Iceberg tables fast (docs/GATEWAY.md, "Keeping an
+# Iceberg table fast").
+#
+# An Iceberg stream commits a file, a manifest and a snapshot per flush, a
+# minute apiece. `gateway maintain` compacts the files, merges the
+# manifests, expires snapshots past seven days beyond the last ten, and
+# removes files no snapshot references after three days. It is a separate
+# run on purpose: upkeep rewrites a table's files, which the pods taking the
+# traffic should not do, and every replica would do it at once.
+#
+# It runs with the gateway's image, config and environment -- the same
+# catalogs, the same credentials, the same dead letter -- so it maintains
+# exactly the tables the gateway writes. Streams whose sink has no upkeep are
+# skipped; with no Iceberg stream it prints `nothing to maintain`.
+#
+# Once by hand, to see what it would do:
+#
+#   kubectl -n data create job --from=cronjob/brevis-gateway-maintain maintain-now
+#
+# with `--dry-run` added to args first, or without it to run for real.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: brevis-gateway-maintain
+  namespace: data
+spec:
+  schedule: "17 * * * *"
+  # Two runs on one table conflict on every commit; the second waits for the
+  # next hour instead.
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 600
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      # No retry: the next hour is the retry, and a run is idempotent.
+      backoffLimit: 0
+      # Ends a stuck run before the next one is due.
+      activeDeadlineSeconds: 3000
+      ttlSecondsAfterFinished: 86400
+      template:
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            seccompProfile: {type: RuntimeDefault}
+          containers:
+            - name: maintain
+              # The gateway release this tree is (gateway/VERSION), the full
+              # image: the slim one carries no Iceberg and has nothing to
+              # maintain. Use YOUR gateway's image if you built one.
+              image: brevissh/brevis-gateway:0.37.1
+              args: ["maintain", "/etc/brevis/gateway.yaml"]
+              envFrom:
+                - secretRef: {name: brevis-gateway-env}
+              volumeMounts:
+                - {name: config, mountPath: /etc/brevis, readOnly: true}
+              # Compaction reads a group of files and writes it back through
+              # Arrow, so this needs more memory than the gateway itself.
+              resources:
+                requests: {cpu: 250m, memory: 256Mi}
+                limits: {memory: 2Gi}
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: {drop: ["ALL"]}
+          volumes:
+            # The same ConfigMap the gateway's Deployment mounts, so what is
+            # maintained is what is written.
+            - name: config
+              configMap: {name: brevis-gateway-config}

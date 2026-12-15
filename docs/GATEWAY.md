@@ -644,6 +644,45 @@ sinks.MustRegister(iceberg.Sink, iceberg.New)
 sinks.MustRegisterLocator(iceberg.Sink, iceberg.Locate)
 ```
 
+### Keeping an Iceberg table fast
+
+Each flush adds a data file, a manifest and a snapshot, and a reader plans
+over all of them: the same rows in 200 files read up to five times slower than
+in one. `maintain` is the upkeep, and it is a command, not something the
+gateway does while it serves, because it rewrites a table's files and every
+replica would do it at once:
+
+```bash
+gateway maintain [--stream <name>] [--dry-run] gateway.yaml
+```
+
+It builds each stream's sink from the same config and asks the ones that have
+upkeep, the Iceberg sink today, to run it, one line per stream:
+
+```text
+events: iceberg:lake.bronze.events (append): 288 files compacted into 1, 2 manifests merged, 0 snapshots expired, 0 orphan files removed
+```
+
+Iceberg's defaults, in this order: compact the small files toward the table's
+`write.target-file-size-bytes` (512 MiB unless set); merge the manifests;
+expire snapshots older than seven days beyond the last ten; remove files under
+the table that no snapshot references once they are three days old. A
+compaction is read and written once, and if a flush commits meanwhile it is
+applied on top of it, so nothing appended is lost. `--dry-run` reports and
+changes nothing. A stream that fails does not stop the others, and the exit is
+non-zero; a config with nothing to maintain prints `nothing to maintain`.
+
+**Expiry waits for the dead letter.** A resend finds out whether its batch
+already landed by looking for the batch's key in the table's snapshots, so a
+snapshot expired before its batch is resent would let the batch land twice.
+While the stream's dead letter has a batch no resend delivered, expiry does
+not run and the line says since when it is held; compaction and the orphan
+sweep still do. Resend or remove the batch and the next run expires. A dead
+letter that cannot be read leaves the stream as it is, with an error.
+
+`deployments/kubernetes/gateway-maintain-cronjob.yaml` runs it every hour with
+the gateway's image, ConfigMap and Secret, one run at a time.
+
 ## Which sinks a binary carries, and what that weighs
 
 The sinks are **compiled in**, like the hooks, and the binary registers what it

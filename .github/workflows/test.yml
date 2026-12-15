@@ -773,11 +773,13 @@ jobs:
             echo "$out"; exit 1;
           }
           echo "$out"
-          t=TestIntegrationAThousandEventsAreOneSnapshotAndAReplayIsNone
-          if ! echo "$out" | grep -q "^--- PASS: $t "; then
-            echo "::error::$t did not run; its variables did not reach it"
-            exit 1
-          fi
+          for t in TestIntegrationAThousandEventsAreOneSnapshotAndAReplayIsNone \
+                   TestIntegrationMaintainCompactsTenFlushesIntoOneFile; do
+            if ! echo "$out" | grep -q "^--- PASS: $t "; then
+              echo "::error::$t did not run; its variables did not reach it"
+              exit 1
+            fi
+          done
 
       # brevis-sql-api AGAINST A REAL POSTGRES AND A REAL REDIS: the only
       # tests that prove a template cannot write and that no parameter reaches

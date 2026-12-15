@@ -38,93 +38,9 @@ import (
 // the gateway gave the flush; the same key written again adds nothing, and
 // Reconcile under it says the batch landed.
 func TestIntegrationAThousandEventsAreOneSnapshotAndAReplayIsNone(t *testing.T) {
-	dsn := envOrSkip(t, "BREVIS_GATEWAY_TEST_PG_DSN")
-	endpoint := envOrSkip(t, "BREVIS_GATEWAY_TEST_S3_ENDPOINT")
-	region, key, secret := envOr("AWS_REGION", "us-east-1"), envOr("AWS_ACCESS_KEY_ID", "brevis"), envOr("AWS_SECRET_ACCESS_KEY", "brevis-secret")
-	bucket := fmt.Sprintf("gw-iceberg-%d", time.Now().UnixNano())
-	makeBucket(t, endpoint, region, key, secret, bucket)
-	// The SQL catalog's name is the catalog_name its rows carry in Postgres:
-	// one per run, so a run never meets another's tables.
-	name := fmt.Sprintf("gw_%d", time.Now().UnixNano())
-	t.Setenv("BREVIS_ENV", "local") // no listen.auth: the test is the only client
-	t.Setenv("LAKE_IT_DSN", dsn)
-	t.Setenv("LAKE_IT_S3_KEY", key)
-	t.Setenv("LAKE_IT_S3_SECRET", secret)
+	owner, cfg := lakeIT(t, 50000)
+	postAll(t, cfg, 1000)
 	ctx := context.Background()
-
-	// The table, made by its owner with the SDK: the same catalog the gateway
-	// will open, field for field, because one name is one catalog per process.
-	yes := true
-	owner := toice.Table{Namespace: "bronze", Name: "events", CreateTable: &yes, Catalog: toice.Catalog{
-		Name: name, Type: toice.SQL, DSN: dsn, Warehouse: "s3://" + bucket + "/warehouse",
-		IO: map[string]string{
-			iceio.S3EndpointURL: endpoint, iceio.S3Region: region, iceio.S3ForceVirtualAddressing: "false",
-			iceio.S3AccessKeyID: key, iceio.S3SecretAccessKey: secret,
-		},
-	}}
-	// ingestion_id is the column every gateway-fed table has: the gateway
-	// stamps it on each event, and a table without it refuses the batch.
-	schema := sdk.Schema{
-		{Name: "ingestion_id", Type: sdk.TypeString, Required: true},
-		{Name: "event_id", Type: sdk.TypeString, Required: true},
-		{Name: "occurred_at", Type: sdk.TypeString, Required: true},
-		{Name: "host", Type: sdk.TypeString},
-	}
-	if _, err := owner.Write(ctx, nil, sdk.WriteOptions{Columns: schema.Names(), Schema: schema}); err != nil {
-		t.Fatal(err)
-	}
-
-	cfg := load(t, fmt.Sprintf(`
-name: iceberg_gateway
-listen:
-  addr: :0
-catalogs:
-  %[1]s:
-    type: sql
-    dsn_from: LAKE_IT_DSN
-    warehouse: s3://%[2]s/warehouse
-    io:
-      s3.endpoint: %[3]s
-      s3.region: %[4]s
-      s3.force-virtual-addressing: "false"
-      s3.access-key-id_from: LAKE_IT_S3_KEY
-      s3.secret-access-key_from: LAKE_IT_S3_SECRET
-streams:
-  - name: events
-    path: /v1/events
-    format: json
-    identity: {provider: web, entity: event, source_key: event_id, record_ts: occurred_at}
-    buffer:
-      flush: {records: 50000, every: 1m}
-    retry: {attempts: 1}
-    sink: {type: iceberg, catalog: %[1]s, table: bronze.events, write: append}
-    dead_letter: {type: files, path: %[5]s}
-`, name, bucket, endpoint, region, t.TempDir()))
-
-	sinks := gateway.NewSinks()
-	sinks.MustRegister(Sink, New)
-	sinks.MustRegisterLocator(Sink, Locate)
-	sinks.MustRegister(files.Sink, files.New)
-	srv, err := gateway.New(cfg, nil, gateway.WithSinks(sinks))
-	if err != nil {
-		t.Fatal(err)
-	}
-	ts := httptest.NewServer(srv.Handler())
-	for i := range 1000 {
-		body := fmt.Sprintf(`{"event_id":"e-%d","occurred_at":"2026-12-14T10:00:00Z","host":"edge-%d"}`, i, i%3)
-		resp, err := http.Post(ts.URL+"/v1/events", "application/json", strings.NewReader(body)) //nolint:noctx // a test against httptest
-		if err != nil {
-			t.Fatal(err)
-		}
-		_ = resp.Body.Close()
-		if resp.StatusCode != http.StatusAccepted {
-			t.Fatalf("POST %d: %s", i, resp.Status)
-		}
-	}
-	ts.Close()
-	if err := srv.Close(ctx); err != nil { // the flush the window would have made
-		t.Fatal(err)
-	}
 
 	snaps := snapshots(t, owner)
 	if len(snaps) != 1 {
@@ -218,4 +134,144 @@ func envOr(name, fallback string) string {
 		return v
 	}
 	return fallback
+}
+
+// TEN FLUSHES ARE TEN FILES, AND THE SINK'S MAINTAIN MAKES THEM ONE, on S3
+// and the SQL catalog: the 1,000 rows still there, by the read plan, and
+// the defaults' orphan sweep listing the bucket without an error.
+func TestIntegrationMaintainCompactsTenFlushesIntoOneFile(t *testing.T) {
+	owner, cfg := lakeIT(t, 100)
+	postAll(t, cfg, 1000)
+	ctx := context.Background()
+
+	before, err := owner.Plan(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(before.Files) != 10 {
+		t.Fatalf("%d files after ten flushes of 100, want 10", len(before.Files))
+	}
+	st := cfg.Streams[0]
+	sk, err := New(gateway.Build{Ctx: ctx, Sink: st.Sink, Flush: st.Buffer.Flush, Catalogs: cfg.Catalogs})
+	if err != nil {
+		t.Fatal(err)
+	}
+	report, err := sk.(gateway.Maintainer).Maintain(ctx, gateway.MaintainRequest{Stream: st.Name})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(report, "10 files compacted into 1,") {
+		t.Errorf("report %q", report)
+	}
+	after, err := owner.Plan(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rows int64
+	for _, f := range after.Files {
+		rows += f.Records
+	}
+	if len(after.Files) != 1 || rows != 1000 {
+		t.Errorf("after maintain: %d files, %d rows; want 1 file of 1000", len(after.Files), rows)
+	}
+}
+
+// lakeIT is the integration's table, made by its owner with the SDK in a SQL
+// catalog on Postgres with its files in S3, and a gateway config whose one
+// stream lands in it, flushing every `records` events.
+func lakeIT(t *testing.T, records int) (toice.Table, *gateway.Config) {
+	t.Helper()
+	dsn := envOrSkip(t, "BREVIS_GATEWAY_TEST_PG_DSN")
+	endpoint := envOrSkip(t, "BREVIS_GATEWAY_TEST_S3_ENDPOINT")
+	region, key, secret := envOr("AWS_REGION", "us-east-1"), envOr("AWS_ACCESS_KEY_ID", "brevis"), envOr("AWS_SECRET_ACCESS_KEY", "brevis-secret")
+	bucket := fmt.Sprintf("gw-iceberg-%d", time.Now().UnixNano())
+	makeBucket(t, endpoint, region, key, secret, bucket)
+	// The SQL catalog's name is the catalog_name its rows carry in Postgres:
+	// one per run, so a run never meets another's tables.
+	name := fmt.Sprintf("gw_%d", time.Now().UnixNano())
+	t.Setenv("BREVIS_ENV", "local") // no listen.auth: the test is the only client
+	t.Setenv("LAKE_IT_DSN", dsn)
+	t.Setenv("LAKE_IT_S3_KEY", key)
+	t.Setenv("LAKE_IT_S3_SECRET", secret)
+	ctx := context.Background()
+
+	// The table, made by its owner with the SDK: the same catalog the gateway
+	// will open, field for field, because one name is one catalog per process.
+	yes := true
+	owner := toice.Table{Namespace: "bronze", Name: "events", CreateTable: &yes, Catalog: toice.Catalog{
+		Name: name, Type: toice.SQL, DSN: dsn, Warehouse: "s3://" + bucket + "/warehouse",
+		IO: map[string]string{
+			iceio.S3EndpointURL: endpoint, iceio.S3Region: region, iceio.S3ForceVirtualAddressing: "false",
+			iceio.S3AccessKeyID: key, iceio.S3SecretAccessKey: secret,
+		},
+	}}
+	// ingestion_id is the column every gateway-fed table has: the gateway
+	// stamps it on each event, and a table without it refuses the batch.
+	schema := sdk.Schema{
+		{Name: "ingestion_id", Type: sdk.TypeString, Required: true},
+		{Name: "event_id", Type: sdk.TypeString, Required: true},
+		{Name: "occurred_at", Type: sdk.TypeString, Required: true},
+		{Name: "host", Type: sdk.TypeString},
+	}
+	if _, err := owner.Write(ctx, nil, sdk.WriteOptions{Columns: schema.Names(), Schema: schema}); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg := load(t, fmt.Sprintf(`
+name: iceberg_gateway
+listen:
+  addr: :0
+catalogs:
+  %[1]s:
+    type: sql
+    dsn_from: LAKE_IT_DSN
+    warehouse: s3://%[2]s/warehouse
+    io:
+      s3.endpoint: %[3]s
+      s3.region: %[4]s
+      s3.force-virtual-addressing: "false"
+      s3.access-key-id_from: LAKE_IT_S3_KEY
+      s3.secret-access-key_from: LAKE_IT_S3_SECRET
+streams:
+  - name: events
+    path: /v1/events
+    format: json
+    identity: {provider: web, entity: event, source_key: event_id, record_ts: occurred_at}
+    buffer:
+      flush: {records: %[6]d, every: 1m}
+    retry: {attempts: 1}
+    sink: {type: iceberg, catalog: %[1]s, table: bronze.events, write: append}
+    dead_letter: {type: files, path: %[5]s}
+`, name, bucket, endpoint, region, t.TempDir(), records))
+	return owner, cfg
+}
+
+// postAll serves cfg, POSTs n events and closes the gateway, which flushes
+// what the window had not.
+func postAll(t *testing.T, cfg *gateway.Config, n int) {
+	t.Helper()
+	sinks := gateway.NewSinks()
+	sinks.MustRegister(Sink, New)
+	sinks.MustRegisterLocator(Sink, Locate)
+	sinks.MustRegister(files.Sink, files.New)
+	srv, err := gateway.New(cfg, nil, gateway.WithSinks(sinks))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts := httptest.NewServer(srv.Handler())
+	for i := range n {
+		body := fmt.Sprintf(`{"event_id":"e-%d","occurred_at":"2026-12-14T10:00:00Z","host":"edge-%d"}`, i, i%3)
+		resp, err := http.Post(ts.URL+"/v1/events", "application/json", strings.NewReader(body)) //nolint:noctx // a test against httptest
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusAccepted {
+			t.Fatalf("POST %d: %s", i, resp.Status)
+		}
+	}
+	ts.Close()
+	if err := srv.Close(context.Background()); err != nil { // the flush the window would have made
+		t.Fatal(err)
+	}
 }

@@ -180,3 +180,51 @@ func TestWriteLandsUnderTheBatchKeyAndReconcileFindsIt(t *testing.T) {
 		}
 	}
 }
+
+// THE SINK MAINTAINS ITS TABLE FOR `gateway maintain`: six flushes, six
+// files, compacted into one; a dry run says so and changes nothing; a held
+// history is passed on and the line says expiry was skipped.
+func TestMaintainCompactsAndPassesTheHoldOn(t *testing.T) {
+	t.Setenv("LAKE_TEST_DSN", "postgres://unused")
+	cat := lake(t)
+	created(t, cat)
+	sk, err := New(build(block()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range 6 {
+		ctx := gateway.WithBatchKey(context.Background(), fmt.Sprintf("2026-12-14T10:0%d:00Z/1", i))
+		if _, err := sk.Write(ctx, envelopes(2)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m, ok := sk.(gateway.Maintainer)
+	if !ok {
+		t.Fatal("the iceberg sink is not a gateway.Maintainer")
+	}
+	ctx := context.Background()
+
+	dry, err := m.Maintain(ctx, gateway.MaintainRequest{Stream: "events", DryRun: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(dry, "dry run, nothing changed: 6 files compacted into 1") {
+		t.Errorf("dry run: %q", dry)
+	}
+	tbl := toice.Table{Catalog: toice.Catalog{Name: "lake", Conn: cat}, Namespace: "bronze", Name: "events"}
+	if plan, err := tbl.Plan(ctx); err != nil || len(plan.Files) != 6 {
+		t.Fatalf("after the dry run: %d files, %v; want the 6 untouched", len(plan.Files), err)
+	}
+
+	held := time.Date(2026, 12, 14, 9, 0, 0, 0, time.UTC)
+	got, err := m.Maintain(ctx, gateway.MaintainRequest{Stream: "events", KeepHistorySince: held})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(got, "6 files compacted into 1") || !strings.Contains(got, "skipped expiry: history is held since 2026-12-14T09:00:00Z") {
+		t.Errorf("maintain: %q", got)
+	}
+	if plan, err := tbl.Plan(ctx); err != nil || len(plan.Files) != 1 {
+		t.Errorf("after maintain: %d files, %v; want 1", len(plan.Files), err)
+	}
+}

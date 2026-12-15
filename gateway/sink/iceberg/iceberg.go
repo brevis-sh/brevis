@@ -8,7 +8,8 @@
 //
 // The writing is sdk/iceberg's: one Write is one snapshot, committed with the
 // batch key in its summary. This package reads the YAML, refuses what the
-// driver cannot honor, and answers Reconcile by that key.
+// driver cannot honor, answers Reconcile by that key, and maintains the table
+// for `gateway maintain`.
 package iceberg
 
 import (
@@ -128,6 +129,34 @@ func (p *sink) Reconcile(ctx context.Context, cause error) (gateway.Reconciliati
 		return gateway.Reconciliation{Cause: cause}, err
 	}
 	return gateway.Reconciliation{Landed: landed, Cause: cause}, nil
+}
+
+// Maintain runs sdk/iceberg's DefaultMaintenance on the table -- compaction,
+// the manifest rewrite, expiry, orphan removal -- for `gateway maintain`.
+// KeepHistorySince is passed on and holds expiry: Write and Reconcile find a
+// batch by its key in the table's snapshots, so a snapshot expired before its
+// batch is resent would let the resend land twice.
+func (p *sink) Maintain(ctx context.Context, req gateway.MaintainRequest) (string, error) {
+	m := toice.DefaultMaintenance()
+	m.DryRun, m.KeepHistorySince = req.DryRun, req.KeepHistorySince
+	rep, err := p.table.Maintain(ctx, m)
+	if err != nil {
+		return "", err
+	}
+	return report(rep, req.DryRun), nil
+}
+
+// report is the maintenance in one line, what was skipped and why at the end.
+func report(r toice.MaintenanceReport, dryRun bool) string {
+	line := fmt.Sprintf("%d files compacted into %d, %d manifests merged, %d snapshots expired, %d orphan files removed",
+		r.FilesRewritten, r.FilesWritten, r.ManifestsRewritten, r.SnapshotsExpired, r.OrphansRemoved)
+	if dryRun {
+		line = "dry run, nothing changed: " + line
+	}
+	for _, s := range r.Skipped {
+		line += "; skipped " + s
+	}
+	return line
 }
 
 // tableOf reads `catalog` and `table` (namespace.table, the namespace
