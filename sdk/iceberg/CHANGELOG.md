@@ -15,6 +15,13 @@ the versions follow [SemVer](https://semver.org/).
 
 ---
 
+## [0.3.1] - 2026-12-15
+
+### Security: golang.org/x/net v0.64.0
+
+The module requires `golang.org/x/net` v0.64.0, which fixes GO-2026-7051
+(excessive CPU in IDNA processing, reached through `net/http`).
+
 ## [0.3.0] - 2026-12-14
 
 ### Added: `Table.Plan`, what a reader of a snapshot reads

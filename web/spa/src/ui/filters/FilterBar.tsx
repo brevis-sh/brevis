@@ -117,6 +117,10 @@ export function FilterBar({ search, primary, filters = [], chips = [], clearable
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
+  // No dependency list on purpose: any render can change the row's width (chips, actions, the clear
+  // link), so the overflow is measured after every one. It cannot loop: it only sets a flag that is
+  // still false, so it settles within two renders until `retry` or a resize clears them.
+  // oxlint-disable-next-line react-hooks/exhaustive-deps
   useLayoutEffect(() => {
     const el = row.current;
     if (!el || el.scrollWidth <= el.clientWidth + 1) return;

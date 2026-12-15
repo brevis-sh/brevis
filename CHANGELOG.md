@@ -26,6 +26,25 @@ and stay as written: a changelog records what was decided on a date.
 
 ## [Unreleased]
 
+## [otelmeter 0.2.1, brevis-sdk 0.1.1] — 2026-12-15
+
+### Security: the CLI on golang.org/x/net v0.64.0 and klauspost/compress v1.20.3
+
+- `cmd/brevis-sdk` 0.1.1 requires `golang.org/x/net` v0.64.0, which fixes
+  GO-2026-7051 (excessive CPU in IDNA processing, reached through `net/http`),
+  and `klauspost/compress` v1.20.3, which fixes GO-2026-6865 (a panic on
+  two-block frames). govulncheck found both on a reachable path.
+- Both modules declare `go 1.27.0`, as the SDK below does.
+
+## [0.89.0] — 2026-12-15
+
+### Security: golang.org/x/net v0.64.0
+
+The SDK requires `golang.org/x/net` v0.64.0, which fixes GO-2026-7051:
+excessive CPU in IDNA processing, which every HTTP request the SDK makes can
+reach. A consumer that requires this version gets the fixed `x/net` through
+minimum version selection.
+
 ### Changed: Go 1.27
 
 The module declares `go 1.27.0` (it was 1.26.0), the same as every other
