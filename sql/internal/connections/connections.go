@@ -60,6 +60,9 @@ type Connection struct {
 // Registry is every connection, in the order they were declared.
 type Registry struct{ conns []Connection }
 
+// LakeDialect is a connection brevis-sql-lake builds on: an Iceberg lake.
+const LakeDialect = "lake"
+
 // dialects is what this binary can actually open. A map rather than a switch
 // so a refusal can list what there is.
 var dialects = map[string]dialect.Dialect{
@@ -98,6 +101,13 @@ func Load(path string) (*Registry, error) {
 	seen := map[string]bool{}
 	for i := range file.Connections {
 		c := file.Connections[i]
+		// A LAKE IS brevis-sql-lake's, which carries DuckDB and reads the
+		// same file. This binary opens no lake, so the entry is passed over
+		// rather than refused: refusing it would stop `serve` from starting
+		// in a project that builds part of itself on a lake.
+		if c.Dialect == LakeDialect {
+			continue
+		}
 		if err := c.check(); err != nil {
 			return nil, err
 		}

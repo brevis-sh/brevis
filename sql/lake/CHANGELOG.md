@@ -41,3 +41,12 @@ the versions follow [SemVer](https://semver.org/).
   brevis-sql's context line, keyed by model:
   `@brevis:{"type":"context","value":{"silver.orders":"2026-03-11T04:00:00Z"}}`.
 - `materialized: view` is refused: only DuckDB could read it.
+- `brevis-sql-lake test` runs brevis-sql's tests (`not_null`, `unique`,
+  `accepted_values`, `relationships`) with the Postgres dialect's queries,
+  unchanged, on one DuckDB session over the tested models and the models
+  their `relationships` point to. The report and the exit are brevis-sql's:
+  a FAIL line with the model, the column, a row and the query, and a
+  non-zero exit on any failure.
+- `functions/<schema>/<name>.sql` run in every session before the model. On
+  the lake a function is DuckDB's `CREATE OR REPLACE MACRO`; one DuckDB
+  refuses is named by its file.

@@ -113,6 +113,9 @@ func buildOne(ctx context.Context, c Connection, p *project.Project, m model.Mod
 		return Built{}, err
 	}
 	defer func() { _ = s.Close() }()
+	if err := functions(ctx, s, p); err != nil {
+		return Built{}, err
+	}
 
 	create := true
 	target.CreateTable = &create

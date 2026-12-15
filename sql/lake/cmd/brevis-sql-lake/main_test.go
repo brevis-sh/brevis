@@ -123,3 +123,35 @@ func TestBuildPublishesTheWatermark(t *testing.T) {
 		}
 	}
 }
+
+// TEST REPORTS AS brevis-sql DOES: a FAIL line naming the model, the kind,
+// the column and a row, the query under it, and a non-zero exit. Its own
+// catalog name: sdk/iceberg holds one catalog per name per process.
+func TestTestReportsAFailureAndExitsNonZero(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("LAKE_DSN", "file:"+filepath.Join(root, "catalog.db"))
+	write(t, filepath.Join(root, "brevis.yaml"), `connections:
+  - name: checks
+    dialect: lake
+    catalog:
+      type: sqlite
+      dsn_from: LAKE_DSN
+      warehouse: file://`+filepath.Join(root, "warehouse")+"\n")
+	write(t, filepath.Join(root, "models/silver/orders.sql"), "/* brevis\nmaterialized: table\ntests:\n"+
+		"  - unique: [order_id]\n  - not_null: [order_id]\n*/\n"+
+		"SELECT 'A' AS order_id UNION ALL SELECT 'A' UNION ALL SELECT 'B'\n")
+
+	if err := run([]string{"build", "--project", root, "--connection", "checks"}, &bytes.Buffer{}); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	err := run([]string{"test", "--project", root, "--connection", "checks"}, &out)
+	if err == nil || err.Error() != "1 of 2 tests failed" {
+		t.Errorf("%v; want 1 of 2 tests failed", err)
+	}
+	for _, want := range []string{"FAIL  silver.orders", "unique", `1 row(s)  e.g. "A"`, "SELECT COUNT(*) FROM"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("the report has no %s:\n%s", want, out.String())
+		}
+	}
+}

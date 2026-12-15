@@ -3,6 +3,7 @@
 //	brevis-sql-lake compile --project .
 //	brevis-sql-lake graph   --project .
 //	brevis-sql-lake build   --project . --connection lake
+//	brevis-sql-lake test    --project . --connection lake
 //
 // The same models/ as brevis-sql, the same headers; the connection is a
 // `dialect: lake` entry of the project's brevis.yaml. Its own binary because
@@ -47,13 +48,13 @@ func run(args []string, out io.Writer) error {
 	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
 	root := fs.String("project", ".", "the directory holding models/ and brevis.yaml")
 	sel := fs.String("select", "", "one model, or `model+` for it and everything downstream")
-	conn := fs.String("connection", "", "the `dialect: lake` connection in brevis.yaml (build)")
+	conn := fs.String("connection", "", "the `dialect: lake` connection in brevis.yaml (build, test)")
 	full := fs.Bool("full-refresh", false, "rebuild every incremental model from scratch (build)")
 	if err := fs.Parse(rest); err != nil {
 		return err
 	}
 	switch cmd {
-	case "compile", "graph", "build":
+	case "compile", "graph", "build", "test":
 	default:
 		usage(os.Stderr)
 		return fmt.Errorf("%q is not a command", cmd)
@@ -91,11 +92,14 @@ func run(args []string, out io.Writer) error {
 	}
 
 	if *conn == "" {
-		return fmt.Errorf("build needs --connection, the name of a `dialect: lake` entry in brevis.yaml")
+		return fmt.Errorf("%s needs --connection, the name of a `dialect: lake` entry in brevis.yaml", cmd)
 	}
 	c, err := lake.LoadConnection(filepath.Join(*root, "brevis.yaml"), *conn)
 	if err != nil {
 		return err
+	}
+	if cmd == "test" {
+		return runTests(out, c, p, order)
 	}
 	res, err := lake.Build(context.Background(), c, p, order, lake.Options{FullRefresh: *full})
 	// REPORTED EVEN WHEN IT FAILED: the models before the failure did land.
@@ -135,6 +139,29 @@ func landedLine(target string, rows *int64) string {
 	return "@brevis:" + string(encoded)
 }
 
+// runTests is brevis-sql's report: a failure names the model, the column and
+// a row, with the query to paste into a console, and any failure is a
+// non-zero exit so the step that ran it fails.
+func runTests(out io.Writer, c lake.Connection, p *project.Project, order []string) error {
+	res, err := lake.Test(context.Background(), c, p, order)
+	if err != nil {
+		return err
+	}
+	for _, f := range res.Failed {
+		example := ""
+		if f.Value != "" {
+			example = fmt.Sprintf("  e.g. %q", f.Value)
+		}
+		_, _ = fmt.Fprintf(out, "FAIL  %-30s %-16s %-20s %d row(s)%s\n", f.Model, f.Kind, f.Column, f.Rows, example)
+		_, _ = fmt.Fprintf(out, "      %s\n", f.Count)
+	}
+	if len(res.Failed) > 0 {
+		return fmt.Errorf("%d of %d tests failed", len(res.Failed), res.Ran)
+	}
+	_, _ = fmt.Fprintf(out, "%d tests passed on the lake %s\n", res.Ran, c.Catalog.Name)
+	return nil
+}
+
 // contextLine is brevis-sql's: the incremental models' new watermarks, keyed
 // by model, for the steps below.
 //
@@ -157,11 +184,12 @@ commands:
   compile   read every model and the order, connecting to nothing
   graph     print the order with each model's models and sources
   build     build the models on the lake
+  test      run every model's tests; each one is a SELECT that must find nothing
 
 flags:
   --project DIR      the directory holding models/ and brevis.yaml (default .)
   --select MODEL     one model, or MODEL+ for it and everything downstream
-  --connection NAME  the dialect: lake connection in brevis.yaml   (build)
+  --connection NAME  the dialect: lake connection in brevis.yaml   (build, test)
   --full-refresh     rebuild every incremental model from scratch   (build)
 `)
 }
