@@ -21,6 +21,7 @@ import (
 	"testing"
 	"time"
 
+	ice "github.com/apache/iceberg-go"
 	"github.com/apache/iceberg-go/catalog"
 	iceio "github.com/apache/iceberg-go/io"
 	_ "github.com/apache/iceberg-go/io/gocloud/s3" // the S3 backend, a consumer's blank import -- here the tests are the consumer
@@ -30,6 +31,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	_ "modernc.org/sqlite" // the "sqlite" driver the SQLite catalog opens
 
+	"brevis.sh/brevis/sdk"
 	"brevis.sh/brevis/sdk/iceberg"
 )
 
@@ -137,5 +139,58 @@ func TestIntegrationAnExtensionDirectoryWithoutHttpfsIsNamed(t *testing.T) {
 	_, err := Open(context.Background(), Options{ExtensionDirectory: empty}, Source{Name: "orders", Table: src})
 	if err == nil || !strings.Contains(err.Error(), filepath.Join(empty, duckVersion, platform(), "httpfs.duckdb_extension")) {
 		t.Errorf("Open with an empty extension directory: %v; want the path httpfs is looked for at", err)
+	}
+}
+
+// A MODEL RUNS ON S3 END TO END: a session reads a source on S3, lands an
+// aggregate into a new table on S3, replaces one key of it with a BatchKey,
+// and a second session reads the result back through httpfs.
+func TestIntegrationALandOnS3ReadsBack(t *testing.T) {
+	l, extensions := s3Lake(t)
+	src := l.create("orders", orders)
+	l.add("orders", 0, 7_000)
+	opt := Options{ExtensionDirectory: extensions}
+
+	s, err := Open(t.Context(), opt, Source{Name: "bronze.orders", Table: src})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := s.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	into := iceberg.Table{Catalog: l.cat, Namespace: "bronze", Name: "by_sku", CreateTable: yes()}
+	const agg = "SELECT sku, count(*) AS n, sum(quantity) AS quantity FROM bronze.orders GROUP BY sku"
+	res, err := s.Land(t.Context(), agg, into, nil, sdk.WriteOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.RowsLoaded != 7 || !res.TableCreated {
+		t.Errorf("RowsLoaded %d, TableCreated %v; want 7 rows in a new table", res.RowsLoaded, res.TableCreated)
+	}
+
+	fresh := "SELECT 'W-0' AS sku, 0::BIGINT AS n, 0::BIGINT AS quantity"
+	filter := ice.EqualTo(ice.Reference("sku"), "W-0")
+	if _, err := s.Land(t.Context(), fresh, into, filter, sdk.WriteOptions{BatchKey: "by_sku/W-0"}); err != nil {
+		t.Fatal(err)
+	}
+	if res, err := s.Land(t.Context(), fresh, into, filter, sdk.WriteOptions{BatchKey: "by_sku/W-0"}); err != nil || res.Strategy != "already-committed" {
+		t.Errorf("the replay: %+v, %v; want already-committed", res, err)
+	}
+
+	r, err := Open(t.Context(), opt, Source{Name: "gold.by_sku", Table: into})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := r.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	// sku W-k holds the ids k, k+7, ...: a thousand each, and W-0 was replaced.
+	got := first(t, r, "SELECT count(*), sum(n)::BIGINT, count(*) FILTER (WHERE sku = 'W-0' AND n = 0) FROM gold.by_sku")
+	if want := []string{"7", "6000", "1"}; !slices.Equal(got, want) {
+		t.Errorf("rows, sum(n) and the replaced key = %v, want %v", got, want)
 	}
 }
