@@ -99,7 +99,7 @@ result you log.
 |---|---|
 | `bigquery.Table` | a table: GCS staging, `MERGE`, typed creation, partitioning, clustering |
 | `to.Files` | files on disk, S3 or GCS: NDJSON or CSV, partitioned, compressed |
-| `iceberg.Table` | an Apache Iceberg table through a REST or SQL catalog: Parquet, one snapshot per batch, `day()` partitioning; a module of its own, `sdk/iceberg` |
+| `iceberg.Table` | an Apache Iceberg table through a REST, SQL or SQLite catalog: Parquet, one snapshot per batch, `day()` partitioning; a module of its own, `sdk/iceberg` |
 
 ### Files, and the three backends
 
@@ -543,7 +543,8 @@ import (
 
 lake := iceberg.Catalog{
     Name:      "lake",                               // the first segment of iceberg://lake/bronze/events
-    Type:      iceberg.SQL,                          // or iceberg.REST, with URI and Credential or Token
+    Type:      iceberg.SQL,                          // or iceberg.REST, with URI and Credential or Token;
+                                                     // or iceberg.SQLite, a file, with the driver's blank import
     DSN:       os.Getenv("LAKE_DSN"),                // the Postgres that holds the metadata pointer
     Warehouse: "s3://lake/warehouse",
     IO: map[string]string{                           // iceberg-go's own keys, passed through

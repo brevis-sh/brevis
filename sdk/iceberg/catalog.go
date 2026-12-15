@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"maps"
+	"slices"
 	"strings"
 	"sync"
 
@@ -27,7 +28,20 @@ const (
 	// compare-and-swap on the metadata pointer. The smallest catalog a team
 	// that already runs Postgres can have.
 	SQL CatalogType = "sql"
+
+	// SQLite is the same catalog in a file: no server at all, for a lake on
+	// one machine -- a laptop, a test, brevis-sql with DuckDB. One machine,
+	// because SQLite's lock does not hold on a network disk.
+	//
+	// The driver is the consumer's import, as the object-store backends are,
+	// so a lake on Postgres compiles no SQLite: blank-import
+	// modernc.org/sqlite (pure Go) or github.com/mattn/go-sqlite3 (cgo).
+	SQLite CatalogType = "sqlite"
 )
+
+// sqliteDrivers are the names the two Go SQLite drivers register, in the
+// order they are looked for: modernc.org/sqlite, then mattn/go-sqlite3.
+var sqliteDrivers = []string{"sqlite", "sqlite3"}
 
 // Catalog is where a table's metadata pointer lives, declared once and
 // opened once per process.
@@ -66,7 +80,8 @@ type Catalog struct {
 	// s3://lake/warehouse, file:///var/lake. A REST server may vend its own.
 	Warehouse string
 
-	// DSN is the SQL catalog's Postgres connection string.
+	// DSN is the SQL catalog's Postgres connection string, or the SQLite
+	// catalog's database file: file:/var/lib/lake/catalog.db.
 	DSN string
 
 	// IO holds the file IO properties, passed to iceberg-go verbatim:
@@ -107,15 +122,19 @@ func (c Catalog) check() error {
 		if c.DSN == "" {
 			return fmt.Errorf("iceberg: catalog %q is %s and has no DSN; set DSN to the Postgres connection string", c.Name, SQL)
 		}
+	case SQLite:
+		if c.DSN == "" {
+			return fmt.Errorf("iceberg: catalog %q is %s and has no DSN; set DSN to the database file, as in file:/var/lib/lake/catalog.db", c.Name, SQLite)
+		}
 	default:
-		return fmt.Errorf("iceberg: catalog %q has Type %q, which this destination does not open; it opens %q or %q",
-			c.Name, c.Type, REST, SQL)
+		return fmt.Errorf("iceberg: catalog %q has Type %q, which this destination does not open; it opens %q, %q or %q",
+			c.Name, c.Type, REST, SQL, SQLite)
 	}
 	return nil
 }
 
 // open talks to the server. REST through iceberg-go's client, which does the
-// /v1/config handshake here; SQL through database/sql on pgx, and the
+// /v1/config handshake here; SQL and SQLite through database/sql, and the
 // catalog's own tables are created on first use, which is iceberg-go's
 // default. Neither error echoes a secret: the URI goes into the REST
 // message because it is an address, the DSN never does.
@@ -138,18 +157,42 @@ func (c Catalog) open(ctx context.Context) (catalog.Catalog, error) {
 		}
 		return cat, nil
 	case SQL:
-		db, err := sql.Open("pgx", c.DSN)
+		return c.openSQL(ctx, "pgx", sqlcat.Postgres)
+	case SQLite:
+		driver, err := sqliteDriver()
 		if err != nil {
-			return nil, fmt.Errorf("iceberg: opening catalog %q (%s): %w", c.Name, SQL, err)
+			return nil, fmt.Errorf("iceberg: opening catalog %q (%s): %w", c.Name, SQLite, err)
 		}
-		cat, err := sqlcat.NewCatalog(ctx, c.Name, db, sqlcat.Postgres, c.properties())
-		if err != nil {
-			_ = db.Close()
-			return nil, fmt.Errorf("iceberg: opening catalog %q (%s): %w", c.Name, SQL, err)
-		}
-		return cat, nil
+		return c.openSQL(ctx, driver, sqlcat.SQLite)
 	}
 	return nil, c.check()
+}
+
+// openSQL opens the SQL catalog on database/sql. The error never carries the
+// DSN: a Postgres one holds a password.
+func (c Catalog) openSQL(ctx context.Context, driver string, dialect sqlcat.SupportedDialect) (catalog.Catalog, error) {
+	db, err := sql.Open(driver, c.DSN)
+	if err != nil {
+		return nil, fmt.Errorf("iceberg: opening catalog %q (%s): %w", c.Name, c.Type, err)
+	}
+	cat, err := sqlcat.NewCatalog(ctx, c.Name, db, dialect, c.properties())
+	if err != nil {
+		_ = db.Close()
+		return nil, fmt.Errorf("iceberg: opening catalog %q (%s): %w", c.Name, c.Type, err)
+	}
+	return cat, nil
+}
+
+// sqliteDriver is the first SQLite driver the consumer registered.
+func sqliteDriver() (string, error) {
+	registered := sql.Drivers()
+	for _, name := range sqliteDrivers {
+		if slices.Contains(registered, name) {
+			return name, nil
+		}
+	}
+	return "", fmt.Errorf("no SQLite driver is registered; blank-import one: " +
+		`_ "modernc.org/sqlite" (pure Go) or _ "github.com/mattn/go-sqlite3" (cgo)`)
 }
 
 // properties is what iceberg-go's catalog receives, and through it every

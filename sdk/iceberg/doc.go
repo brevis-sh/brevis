@@ -1,5 +1,5 @@
 // Package iceberg is the SDK's Apache Iceberg destination: a table a
-// pipeline appends to with sdk.Load, through a REST or SQL catalog, on S3,
+// pipeline appends to with sdk.Load, through a REST, SQL or SQLite catalog, on S3,
 // GCS or local disk, written as Parquet by github.com/apache/iceberg-go.
 //
 // It is a module of its own because that boundary is the decision: iceberg-go brings Arrow, and Arrow is the

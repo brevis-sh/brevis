@@ -15,6 +15,24 @@ the versions follow [SemVer](https://semver.org/).
 
 ---
 
+## [Unreleased]
+
+### Added: the SQLite catalog, a lake with no server
+
+`Catalog{Type: SQLite, DSN: "file:/var/lib/lake/catalog.db", Warehouse:
+"file:///var/lib/lake"}` keeps the metadata pointer in a SQLite file:
+iceberg-go's SQL catalog on its SQLite dialect, with the same `Name`,
+batch key, plan and maintenance as on Postgres. For a lake on one machine --
+a laptop, a test, a query engine running locally -- because SQLite's lock
+does not hold on a network disk.
+
+The driver is the consumer's blank import, as the object-store backends
+are: `modernc.org/sqlite` (pure Go) or `github.com/mattn/go-sqlite3` (cgo),
+looked for in that order. Without either, opening the catalog says which to
+import; a lake on Postgres or REST compiles no SQLite. The module's tests use
+`modernc.org/sqlite`, which iceberg-go already requires, so a consumer's
+module graph does not change.
+
 ## [0.3.1] - 2026-12-15
 
 ### Security: golang.org/x/net v0.64.0

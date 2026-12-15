@@ -259,7 +259,7 @@ apart from the SDK; see `sdk/iceberg/CHANGELOG.md`.
 
 | | |
 |---|---|
-| `Catalog{Name, Type, URI, Credential, Token, Warehouse, DSN, IO, Conn}` | REST or SQL on Postgres; opened once per process per `Name`; in SQL the `Name` is also the `catalog_name` in Postgres |
+| `Catalog{Name, Type, URI, Credential, Token, Warehouse, DSN, IO, Conn}` | REST, SQL on Postgres, or SQLite in a file on one machine (the driver is the consumer's blank import: `modernc.org/sqlite` or `github.com/mattn/go-sqlite3`); opened once per process per `Name`; in SQL and SQLite the `Name` is also the `catalog_name` |
 | `Namespace`, `Name` | `bronze` and `events` in `iceberg://lake/bronze/events`; a dotted namespace stays one segment |
 | `PartitionBy` | `day(column)` on a created table; an existing table has to have exactly that |
 | `CreateTable` | three-state like BigQuery's: `nil` lets the engine decide; needs `Schema` |
