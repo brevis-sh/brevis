@@ -688,7 +688,8 @@ jobs:
           }
           echo "$out"
           for t in TestIntegrationATableOnS3ReadsExactly \
-                   TestIntegrationAnExtensionDirectoryWithoutHttpfsIsNamed; do
+                   TestIntegrationAnExtensionDirectoryWithoutHttpfsIsNamed \
+                   TestIntegrationALandOnS3ReadsBack; do
             if ! echo "$out" | grep -q "^--- PASS: $t "; then
               echo "::error::$t did not run; its variable did not reach it"
               exit 1
