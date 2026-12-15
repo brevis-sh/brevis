@@ -37,6 +37,7 @@ import (
 type support struct {
 	dedup       bool
 	createTable bool
+	batchKey    bool // Target.BatchKey makes a replay land nothing
 }
 
 var destinations = map[string]struct {
@@ -65,7 +66,7 @@ var destinations = map[string]struct {
 	},
 	"bigquery.Table": {
 		writer:  bigquery.Table{Project: "p", Dataset: "d", Name: "t"},
-		support: support{dedup: true, createTable: true},
+		support: support{dedup: true, createTable: true, batchKey: true},
 	},
 	// The first destination that is neither a table nor a directory, and it
 	// refuses MORE than any other here: a Schema (which exists so a destination
@@ -104,6 +105,27 @@ func TestDedupEitherWorksOrRefuses(t *testing.T) {
 			if err != nil && strings.Contains(err.Error(), "does not have") &&
 				strings.Contains(err.Error(), "Dedup") {
 				t.Errorf("%s claims to support Dedup and refused it: %v", name, err)
+			}
+		})
+	}
+}
+
+// TestBatchKeyEitherWorksOrRefuses: no destination may take Target.BatchKey
+// and write a replay anyway. iceberg.Table is a module of its own and says so
+// in its own tests.
+func TestBatchKeyEitherWorksOrRefuses(t *testing.T) {
+	for name, d := range destinations {
+		t.Run(name, func(t *testing.T) {
+			_, marked := d.writer.(sdk.BatchKeyer)
+			if marked != d.support.batchKey {
+				t.Fatalf("%s: takes a BatchKey = %v, the matrix says %v", name, marked, d.support.batchKey)
+			}
+			err := sdk.ValidateTarget(sdk.Target{To: d.writer, BatchKey: "run-42"})
+			if d.support.batchKey && err != nil {
+				t.Errorf("%s takes a BatchKey and refused it: %v", name, err)
+			}
+			if !d.support.batchKey && (err == nil || !strings.Contains(err.Error(), "BatchKey")) {
+				t.Errorf("%s does nothing with a BatchKey and did not refuse it: %v", name, err)
 			}
 		})
 	}

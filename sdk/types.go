@@ -39,6 +39,11 @@ type (
 	// catalog and works exactly as before.
 	Locator = core.Locator
 
+	// BatchKeyer is a Writer that makes a write under Target.BatchKey
+	// idempotent, as bigquery.Table does. Target refuses a BatchKey for a
+	// writer without it; a writer of your own may implement it.
+	BatchKeyer = core.BatchKeyer
+
 	// Configured is a Reader or Writer that says how it is set up, so /data
 	// can show it. Every driver in sdk/from and sdk/to implements it; a
 	// driver of your own may, and without it the console shows its type.

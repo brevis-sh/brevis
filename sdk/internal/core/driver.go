@@ -58,6 +58,15 @@ type Writer interface {
 	Describe() string
 }
 
+// BatchKeyer is a Writer that makes a write under WriteOptions.BatchKey
+// idempotent: bigquery.Table names the load job after the key. Optional, like Locator; sdk.Target refuses a BatchKey
+// for a writer without it, because a key accepted and ignored is a replay
+// that lands twice.
+type BatchKeyer interface {
+	// TakesBatchKey marks the writer and does nothing.
+	TakesBatchKey()
+}
+
 // WriteOptions is what every destination honors, whatever it writes to.
 type WriteOptions struct {
 	// Columns declares the destination's columns, in DDL order, including the
