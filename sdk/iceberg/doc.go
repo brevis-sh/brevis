@@ -1,9 +1,8 @@
-// Package iceberg will be the SDK's Apache Iceberg destination: a table a
+// Package iceberg is the SDK's Apache Iceberg destination: a table a
 // pipeline appends to with sdk.Load, through a REST or SQL catalog, on S3,
 // GCS or local disk, written as Parquet by github.com/apache/iceberg-go.
 //
-// This commit is the module and nothing else. The module exists first because
-// its boundary is the decision: iceberg-go brings Arrow, and Arrow is the
+// It is a module of its own because that boundary is the decision: iceberg-go brings Arrow, and Arrow is the
 // weight to.Files refused on purpose. A separate go.mod keeps that weight out
 // of every consumer who does not write this import -- out of their binary and
 // out of their go.sum alike (see the comment in go.mod).
@@ -24,4 +23,12 @@
 //     that conflicts with another writer is retried here, with backoff and
 //     jitter, because the catalog's own retry is opt-in and does not cover
 //     every conflict a SQL catalog raises.
+//
+// Table.Plan is the read side, and only its first half: which snapshot, which
+// schema with its field ids, and which Parquet files, read from metadata
+// alone. The files are read by whoever holds the plan (DuckDB's read_parquet,
+// matching columns by field id), not here, because handing Arrow from Go to
+// DuckDB proved slower and, through its view API, wrong. A table with delete
+// files is refused with ErrDeleteFiles: a reader of the file list alone would
+// count deleted rows.
 package iceberg

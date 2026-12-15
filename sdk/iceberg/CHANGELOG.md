@@ -15,6 +15,22 @@ the versions follow [SemVer](https://semver.org/).
 
 ---
 
+## [Unreleased]
+
+### Added: `Table.Plan`, what a reader of a snapshot reads
+
+`Table.Plan(ctx, opts...)` returns a `ReadPlan`: the snapshot id, the schema
+that snapshot was written with (field ids included, so a renamed column still
+matches its files), and the data files with their record counts and sizes. It
+reads metadata only and opens no data file. `AtSnapshot(id)` and `AsOf(time)`
+pick an older snapshot; a table with no snapshot plans to no file.
+
+The files are read by whoever holds the plan, DuckDB's `read_parquet` in the
+lake's query engine, and not by this module: handing Arrow from Go to DuckDB
+was measured slower and, through its view API, wrong. A snapshot with delete
+files is refused with `ErrDeleteFiles`, never planned as if the deletes were
+not there, because a reader of the file list alone would count deleted rows.
+
 ## [0.2.1] - 2026-12-14
 
 ### Changed: on iceberg-go v0.8.0, and Go 1.27
