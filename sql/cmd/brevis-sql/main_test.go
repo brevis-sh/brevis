@@ -79,6 +79,15 @@ func TestAnUnknownDialectIsRefusedByName(t *testing.T) {
 	}
 }
 
+// --DIALECT LAKE POINTS AT THE BINARY THAT BUILDS ONE, rather than listing
+// two dialects that are not it.
+func TestTheLakeDialectNamesBrevisSQLLake(t *testing.T) {
+	err := run([]string{"build", "--project", fixture, "--dialect", "lake", "--dsn-from", "NOPE"}, out())
+	if err == nil || !strings.Contains(err.Error(), "brevis-sql-lake") {
+		t.Errorf("%v; want a refusal naming brevis-sql-lake", err)
+	}
+}
+
 // BOTH DIALECTS ARE REACHABLE FROM THE COMMAND LINE. The registry is the
 // wire between `--dialect` and the code that builds, and a dialect that
 // passes its conformance suite and is not in the map is a dialect nobody

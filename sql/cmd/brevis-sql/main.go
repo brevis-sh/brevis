@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"brevis.sh/brevis/sql/internal/check"
+	"brevis.sh/brevis/sql/internal/connections"
 	"brevis.sh/brevis/sql/internal/dialect"
 	"brevis.sh/brevis/sql/internal/dialect/bigquery"
 	"brevis.sh/brevis/sql/internal/dialect/postgres"
@@ -144,6 +145,10 @@ func run(args []string, out io.Writer) error {
 	// Checked BEFORE the project is read, so a wrong dialect is one message
 	// and not a pile of parse errors from reading BigQuery SQL as Postgres.
 	d, ok := dialects[*dialectName]
+	if *dialectName == connections.LakeDialect {
+		return fmt.Errorf("--dialect lake: a project on an Iceberg lake is built by brevis-sql-lake, "+
+			"which carries DuckDB; this binary builds %s", known())
+	}
 	if !ok {
 		return fmt.Errorf("--dialect %s: this binary builds %s", *dialectName, known())
 	}

@@ -39,6 +39,28 @@ connections:
 	}
 }
 
+// A LAKE ENTRY IS brevis-sql-lake's: passed over, so `serve` starts in a
+// project that declares one, and never opened here.
+func TestALakeConnectionIsLeftToBrevisSQLLake(t *testing.T) {
+	r, err := Load(write(t, `
+connections:
+  - name: analytics
+    dialect: bigquery
+    project: acme-prod
+  - name: lake
+    dialect: lake
+    catalog:
+      type: sql
+      dsn_from: LAKE_CATALOG_DSN
+`))
+	if err != nil {
+		t.Fatalf("a file with a lake entry was refused: %v", err)
+	}
+	if got := r.Names(); strings.Join(got, ",") != "analytics" {
+		t.Errorf("the registry holds %v", got)
+	}
+}
+
 // MATCHING IS A PURE FUNCTION, and NO MATCH IS AN ANSWER rather than an
 // error: V4 has to tell somebody WHICH connection is missing, and an error
 // carries nothing to put on a screen.

@@ -17,6 +17,17 @@ and the versions follow [SemVer](https://semver.org/).
 
 ---
 
+## [Unreleased]
+
+### Changed: a `dialect: lake` connection belongs to brevis-sql-lake
+
+- **`brevis.yaml` may declare a `dialect: lake` entry**, the connection
+  [`brevis-sql-lake`](lake/CHANGELOG.md) builds on. `serve` passes over it
+  rather than refusing the file, so a project that builds part of itself on a
+  lake still starts; this binary opens no lake.
+- **`--dialect lake` names `brevis-sql-lake`**, the binary that carries
+  DuckDB, instead of only listing the dialects this one has.
+
 ## [0.11.0] — 2026-12-09
 
 ### Added: an endpoint can ask to be an MCP tool
