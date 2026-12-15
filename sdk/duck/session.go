@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"slices"
 
 	"github.com/apache/arrow-go/v18/arrow/array"
 	"github.com/duckdb/duckdb-go/v2"
@@ -28,6 +29,12 @@ type Options struct {
 	// Empty is DuckDB's default, and a database in memory then spills
 	// nowhere: a query that does not fit fails.
 	TempDirectory string
+
+	// ExtensionDirectory is where DuckDB finds httpfs, the extension that
+	// reads S3, at <dir>/v2.0.1/<platform>/httpfs.duckdb_extension. Needed
+	// only when a source's files are on S3: this package downloads nothing,
+	// so the file is put there by whoever builds the image.
+	ExtensionDirectory string
 }
 
 // A Session is one DuckDB database in memory, with one connection and a
@@ -55,6 +62,8 @@ func Open(ctx context.Context, opt Options, sources ...Source) (*Session, error)
 
 	var statements []string
 	snapshots := make(map[string]int64, len(sources))
+	buckets := map[string]map[string]string{} // an S3 bucket read, and the IO of the catalog it is read through
+	onS3 := ""
 	for _, src := range sources {
 		plan, err := src.Table.Plan(ctx, src.At...)
 		if err != nil {
@@ -66,9 +75,39 @@ func Open(ctx context.Context, opt Options, sources ...Source) (*Session, error)
 		}
 		statements = append(statements, view...)
 		snapshots[src.Name] = plan.SnapshotID
+		for _, f := range plan.Files {
+			b := bucketOf(f.Path)
+			if b == "" {
+				continue
+			}
+			if io, ok := buckets[b]; ok && !maps.Equal(io, src.Table.Catalog.IO) {
+				return nil, fmt.Errorf("duck: Source %q reads s3://%s through a Catalog.IO that differs from another source's; "+
+					"one bucket is read with one key", src.Name, b)
+			}
+			buckets[b] = src.Table.Catalog.IO
+			if onS3 == "" {
+				onS3 = src.Name
+			}
+		}
+	}
+	if onS3 != "" && opt.ExtensionDirectory == "" {
+		return nil, fmt.Errorf("duck: Source %q is on S3, which DuckDB reads with its httpfs extension, and this package "+
+			"downloads nothing: set Options.ExtensionDirectory to a directory that has %s", onS3, httpfsAt("<dir>"))
+	}
+	type secret struct {
+		statement string
+		hidden    []string
+	}
+	var secrets []secret
+	for i, b := range slices.Sorted(maps.Keys(buckets)) {
+		st, hidden, err := s3Secret(fmt.Sprintf("s3_%d", i), b, buckets[b])
+		if err != nil {
+			return nil, err
+		}
+		secrets = append(secrets, secret{st, hidden})
 	}
 
-	settings := settingsOf(opt)
+	settings := settingsOf(opt, onS3 != "")
 	connector, err := duckdb.NewConnector("", func(ex driver.ExecerContext) error {
 		for _, s := range settings {
 			if _, err := ex.ExecContext(ctx, s.statement, nil); err != nil {
@@ -90,6 +129,11 @@ func Open(ctx context.Context, opt Options, sources ...Source) (*Session, error)
 	}
 
 	s := &Session{connector: connector, conn: conn, arrow: ar, snapshots: snapshots}
+	for _, sec := range secrets {
+		if err := s.Exec(ctx, sec.statement); err != nil {
+			return nil, errors.Join(fmt.Errorf("duck: the S3 key: %w", redact(err, sec.hidden)), s.Close())
+		}
+	}
 	for _, st := range statements {
 		if err := s.Exec(ctx, st); err != nil {
 			return nil, errors.Join(fmt.Errorf("duck: making the sources readable: %w", err), s.Close())
@@ -102,8 +146,9 @@ type setting struct{ field, statement string }
 
 // settingsOf is what every connection runs first. TimeZone leads: DuckDB
 // stamps a timestamptz with the session's zone, and iceberg-go takes UTC
-// only. Nothing is installed or loaded from the network behind a query.
-func settingsOf(opt Options) []setting {
+// only. Nothing is installed or loaded from the network behind a query;
+// httpfs is loaded from Options.ExtensionDirectory when a source is on S3.
+func settingsOf(opt Options, s3 bool) []setting {
 	out := []setting{
 		{"TimeZone", "SET TimeZone = 'UTC'"},
 		{"autoinstall", "SET autoinstall_known_extensions = false"},
@@ -117,6 +162,12 @@ func settingsOf(opt Options) []setting {
 	}
 	if opt.TempDirectory != "" {
 		out = append(out, setting{"Options.TempDirectory", "SET temp_directory = " + literal(opt.TempDirectory)})
+	}
+	if opt.ExtensionDirectory != "" {
+		out = append(out, setting{"Options.ExtensionDirectory", "SET extension_directory = " + literal(opt.ExtensionDirectory)})
+	}
+	if s3 {
+		out = append(out, setting{"loading httpfs: Options.ExtensionDirectory needs " + httpfsAt(opt.ExtensionDirectory), "LOAD httpfs"})
 	}
 	return out
 }

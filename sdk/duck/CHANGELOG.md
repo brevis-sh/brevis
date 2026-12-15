@@ -14,6 +14,28 @@ the versions follow [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Added: sources on S3
+
+A source whose files are on S3 is read by DuckDB's `httpfs`, loaded from
+`Options.ExtensionDirectory` and never downloaded: the image ships it, at
+`<dir>/v2.0.1/<platform>/httpfs.duckdb_extension`. Without the directory, a
+source on S3 is refused by the field's name before DuckDB opens; with one that
+lacks the file, the error says where it was looked for.
+
+- **The key is the catalog's.** One DuckDB secret per bucket, scoped to it,
+  from the source's `Catalog.IO` in iceberg-go's keys (`s3.endpoint`,
+  `s3.access-key-id`, `s3.secret-access-key`, `s3.session-token`,
+  `s3.region`, `s3.force-virtual-addressing`) and the AWS variables for what
+  it leaves out. With an endpoint, path-style addressing unless the IO forces
+  virtual hosts. A key never appears in an error.
+- **No key, no read.** An instance role or web identity is not read: DuckDB
+  does that only through its `aws` extension, which this package does not
+  load.
+- **GCS is refused**, naming the path: DuckDB signs GCS with an HMAC key, and
+  `Catalog.IO` carries a service account.
+- A test fails when a duckdb-go bump moves the embedded DuckDB away from the
+  version the extension directory is laid out for.
+
 ### Added: `Session.Land`, a query's rows written to an Iceberg table
 
 `s.Land(ctx, query, into, filter, opt)` runs the query and writes its rows
@@ -53,7 +75,7 @@ source was read at.
 - **Every session is in UTC**, whatever the machine's zone: DuckDB stamps a
   `timestamptz` with the session's zone and iceberg-go takes UTC only.
 - **Nothing is fetched from the network**: autoinstall and autoload of
-  extensions are off. Local warehouses only; S3 and GCS come with `httpfs`.
+  extensions are off.
 - **A database per session**, so two sessions can read two snapshots of one
   table under one name. Opening one costs about 9 ms (darwin/arm64), 10 ms
   with a table of four files planned.

@@ -37,4 +37,24 @@
 // Every session sets TimeZone to UTC before anything else. DuckDB stamps a
 // timestamptz with the session's zone, the machine's by default, and
 // iceberg-go takes UTC only.
+//
+// # S3
+//
+// A source on S3 is read by DuckDB's httpfs extension, and this package
+// downloads nothing: autoinstall and autoload are off, so a query never
+// fetches code. The extension is a file the image ships, for the DuckDB
+// duckdb-go embeds and the machine's platform, at
+//
+//	<Options.ExtensionDirectory>/v2.0.1/linux_amd64/httpfs.duckdb_extension
+//
+// from https://extensions.duckdb.org/v2.0.1/linux_amd64/httpfs.duckdb_extension.gz,
+// unzipped. DuckDB checks its signature when it loads it.
+//
+// The key is the one the files were written with: the source's Catalog.IO,
+// in iceberg-go's keys (s3.endpoint, s3.access-key-id, s3.secret-access-key,
+// s3.session-token, s3.region, s3.force-virtual-addressing), and the AWS
+// variables for what it leaves out. An instance role is not read: DuckDB
+// does that only through its aws extension, which this package does not
+// load. GCS is refused: DuckDB signs GCS with an HMAC key, and Catalog.IO
+// carries a service account.
 package duck
