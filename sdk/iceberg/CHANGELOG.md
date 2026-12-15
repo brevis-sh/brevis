@@ -15,7 +15,7 @@ the versions follow [SemVer](https://semver.org/).
 
 ---
 
-## [Unreleased]
+## [0.4.0] - 2026-12-15
 
 ### Added: the SQLite catalog, a lake with no server
 
