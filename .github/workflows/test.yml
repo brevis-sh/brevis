@@ -656,7 +656,8 @@ jobs:
           }
           echo "$out"
           for t in TestIntegrationSQLCatalogOnPostgresWithS3 \
-                   TestIntegrationRESTCatalogWithS3; do
+                   TestIntegrationRESTCatalogWithS3 \
+                   TestIntegrationOverwriteWhileAWriterAppends; do
             if ! echo "$out" | grep -q "^--- PASS: $t "; then
               echo "::error::$t did not run; its variable did not reach it"
               exit 1

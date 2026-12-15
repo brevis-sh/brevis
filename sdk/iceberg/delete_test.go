@@ -51,7 +51,11 @@ func planned(t *testing.T, tbl Table) (files int, records int64) {
 // matching counts the rows a filter matches, reading the data.
 func matching(t *testing.T, tbl Table, filter ice.BooleanExpression) int64 {
 	t.Helper()
-	got, err := tbl.Catalog.Conn.LoadTable(context.Background(), tbl.identifier())
+	cat, err := tbl.Catalog.Open(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := cat.LoadTable(context.Background(), tbl.identifier())
 	if err != nil {
 		t.Fatal(err)
 	}

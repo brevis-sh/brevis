@@ -179,11 +179,9 @@ func (t Table) identifier() table.Identifier {
 	return table.Identifier(append(strings.Split(t.Namespace, "."), t.Name))
 }
 
-// create makes the table from the declaration, and the namespace if it is
-// missing. Without a Schema it refuses listing the batch's columns, the way
-// Postgres does: the message is the declaration the consumer has to write,
-// not a guess at it. A table another writer created between our load and
-// our create is loaded and reported as not ours.
+// create makes the table from the declaration. Without a Schema it refuses
+// listing the batch's columns, the way Postgres does: the message is the
+// declaration the consumer has to write, not a guess at it.
 func (t Table) create(ctx context.Context, cat catalog.Catalog, opt sdk.WriteOptions, records []sdk.Envelope, partitionBy string) (*table.Table, bool, error) {
 	want, origin := t.createWanted(opt)
 	if !want {
@@ -199,6 +197,13 @@ func (t Table) create(ctx context.Context, cat catalog.Catalog, opt sdk.WriteOpt
 	if err != nil {
 		return nil, false, err
 	}
+	return t.createTable(ctx, cat, sc, partitionBy)
+}
+
+// createTable creates the table with sc, and the namespace if it is
+// missing. A table another writer created between our load and our create
+// is loaded and reported as not ours.
+func (t Table) createTable(ctx context.Context, cat catalog.Catalog, sc *ice.Schema, partitionBy string) (*table.Table, bool, error) {
 	spec, err := partitionSpec(partitionBy, sc)
 	if err != nil {
 		return nil, false, err
