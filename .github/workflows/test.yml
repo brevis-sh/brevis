@@ -394,6 +394,15 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # NO MODULE CALLS A KNOWN VULNERABILITY. govulncheck, on every go.mod:
+      # gateway 0.37.1 shipped an x/net with one, and nothing else here reads
+      # the vulnerability database. The script says why.
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.27'
+      - name: No module calls a known vulnerability
+        run: ./.github/scripts/vuln-check.sh
+
       # AND NO MANIFEST UNLOCKS WRITES ON A WAREHOUSE.
       #
       # `BREVIS_SQL_SERVE_WRITES` stands every limit on `serve` down for the
