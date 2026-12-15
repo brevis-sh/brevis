@@ -13,6 +13,20 @@ the versions follow [SemVer](https://semver.org/).
 
 ---
 
+## [Unreleased]
+
+### Added: the sink maintains its table, for `gateway maintain`
+
+The sink is a `gateway.Maintainer`: `gateway maintain` runs `sdk/iceberg`'s
+`DefaultMaintenance` on its table (compaction, the manifest rewrite, snapshot
+expiry, orphan removal) and prints one line of what it did. The request's
+`KeepHistorySince` is passed on and holds expiry while the stream's dead
+letter has a batch no resend delivered, because a resend finds its batch by
+the key in the snapshots. `DryRun` reports and changes nothing.
+
+The module requires `sdk/iceberg` v0.3.0, and the gateway at master until
+`gateway/v0.38.0` is tagged.
+
 ## [0.1.1] - 2026-12-14
 
 ### Changed: on sdk/iceberg 0.2.1, iceberg-go v0.8.0 and Go 1.27
