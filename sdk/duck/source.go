@@ -78,7 +78,7 @@ func viewOf(name string, plan iceberg.ReadPlan) ([]string, error) {
 
 	paths := make([]string, len(plan.Files))
 	for i, f := range plan.Files {
-		p, err := localPath(plan.Table, f.Path)
+		p, err := pathOf(plan.Table, f.Path)
 		if err != nil {
 			return nil, err
 		}
@@ -90,17 +90,6 @@ func viewOf(name string, plan iceberg.ReadPlan) ([]string, error) {
 	}
 	return append(out, fmt.Sprintf("CREATE VIEW %s AS SELECT * FROM read_parquet([%s], schema = MAP {%s})",
 		name, strings.Join(paths, ", "), strings.Join(columns, ", "))), nil
-}
-
-// localPath is a file:// path as DuckDB opens it.
-func localPath(table, path string) (string, error) {
-	if p, ok := strings.CutPrefix(path, "file://"); ok {
-		return p, nil
-	}
-	if strings.Contains(path, "://") {
-		return "", fmt.Errorf("duck: %s has %s; this version reads local warehouses only, S3 and GCS come with httpfs", table, path)
-	}
-	return path, nil
 }
 
 // duckType is an Iceberg type as DuckDB spells it.

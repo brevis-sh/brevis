@@ -664,6 +664,37 @@ jobs:
             fi
           done
 
+      # sdk/duck downloads nothing, so httpfs -- the extension DuckDB reads
+      # S3 with -- is put where Options.ExtensionDirectory points, as an image
+      # would: for the DuckDB duckdb-go embeds (v2.0.1), checked against its
+      # hash, because a file loaded into the process is code.
+      - name: Integration - sdk/duck reads a lake on S3
+        env:
+          BREVIS_DUCK_TEST_S3_ENDPOINT: http://localhost:9000
+          BREVIS_DUCK_TEST_EXTENSIONS: ${{ runner.temp }}/duckdb-extensions
+          AWS_REGION: us-east-1
+          AWS_ACCESS_KEY_ID: brevis
+          AWS_SECRET_ACCESS_KEY: brevis-secret
+          CGO_ENABLED: "1"
+        run: |
+          dir="$BREVIS_DUCK_TEST_EXTENSIONS/v2.0.1/linux_amd64"
+          mkdir -p "$dir"
+          curl -fsSL -o "$RUNNER_TEMP/httpfs.gz" https://extensions.duckdb.org/v2.0.1/linux_amd64/httpfs.duckdb_extension.gz
+          echo "c88a9686336b93d2cde3ef574ad7101f1c7be5396a2af8a6eb53c9cad1db2dc2  $RUNNER_TEMP/httpfs.gz" | sha256sum -c -
+          gunzip -c "$RUNNER_TEMP/httpfs.gz" > "$dir/httpfs.duckdb_extension"
+          cd sdk/duck
+          out=$(go test -tags duckdb_arrow -v -timeout 10m -run Integration ./... 2>&1) || {
+            echo "$out"; exit 1;
+          }
+          echo "$out"
+          for t in TestIntegrationATableOnS3ReadsExactly \
+                   TestIntegrationAnExtensionDirectoryWithoutHttpfsIsNamed; do
+            if ! echo "$out" | grep -q "^--- PASS: $t "; then
+              echo "::error::$t did not run; its variable did not reach it"
+              exit 1
+            fi
+          done
+
       # Pinned to the version the spike measured (S2, 2026-11-02), as a
       # tarball from the release and not through an install script that
       # would hand us whatever is newest on the morning something breaks.
