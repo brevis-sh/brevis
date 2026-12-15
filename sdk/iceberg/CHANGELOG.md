@@ -15,7 +15,7 @@ the versions follow [SemVer](https://semver.org/).
 
 ---
 
-## [Unreleased]
+## [0.5.0] - 2026-12-15
 
 ### Added: `iceberg.Table` takes `Target.BatchKey`
 
