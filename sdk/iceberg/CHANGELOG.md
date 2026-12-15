@@ -53,6 +53,31 @@ A file whose bounds straddle a value but that holds no match is rewritten
 unchanged: iceberg-go decides on metadata, and reading every candidate
 first would cost a full read.
 
+### Added: `Table.Overwrite`, a query's result in place of what a filter matches
+
+`Table.Overwrite(ctx, rows, filter, opt)` replaces the rows `filter` matches
+with `rows`, an Arrow `RecordReader`: every row of the table when `filter`
+is nil, which is what a rebuilt model writes, or the rows whose key came in
+again, which is what an incremental one writes. Copy-on-write, like `Delete`.
+
+- **The rows are written once.** They become data files before anything is
+  committed, and a commit that conflicts with another writer reapplies
+  "delete what the filter matches, add these files" on the reloaded table:
+  the query is not run again, and the filter holds against the table as the
+  commit finds it. With files already written, iceberg-go commits that as
+  two snapshots, a `delete` and an `append`, in one catalog commit; both
+  carry the `BatchKey`.
+- **The `BatchKey` is looked for before any file is written**: a replay
+  writes nothing and reports `already-committed` with the rows of the
+  overwrite it found.
+- **The table is never altered.** The rows' columns must be the table's by
+  name, both ways, and the refusal lists what is missing and what is extra;
+  types are iceberg-go's to check, the same or promotable.
+- **A missing table is created from the rows' Arrow schema** under
+  `CreateTable`, as `Write` does from `Schema`: typed, not inferred, with
+  nanosecond timestamps taken down to microseconds.
+- No rows empty the table (through the delete); a nil `rows` is refused.
+
 ### Changed: created tables are copy-on-write, said explicitly
 
 A created table sets `write.delete.mode`, `write.update.mode` and

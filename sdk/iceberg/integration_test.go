@@ -307,3 +307,77 @@ func TestIntegrationRESTCatalogWithS3(t *testing.T) {
 		return Catalog{Name: fmt.Sprintf("%s-%d", name, writer), Type: REST, URI: uri, Warehouse: store.warehouse(), IO: store.io()}
 	})
 }
+
+// AN OVERWRITE WHILE ANOTHER PROCESS APPENDS, on Postgres and S3, where the
+// catalog raises a conflict raw: the overwrite reloads and reapplies, and
+// nothing is lost or doubled. The appended rows, which the filter does not
+// match, all stay; under the filter are the overwrite's rows only.
+func TestIntegrationOverwriteWhileAWriterAppends(t *testing.T) {
+	dsn := envOrSkip(t, "BREVIS_ICEBERG_TEST_PG_DSN")
+	store := storageOf(t)
+	name := unique(t)
+	ctx := context.Background()
+	ns := fmt.Sprintf("it_%d", time.Now().UnixNano())
+	tbl := Table{Catalog: Catalog{Name: name, Type: SQL, DSN: dsn, Warehouse: store.warehouse(), IO: store.io()},
+		Namespace: ns, Name: "events", CreateTable: yes()}
+	t.Cleanup(func() {
+		if cat, err := tbl.Catalog.Open(ctx); err == nil {
+			_ = cat.DropTable(ctx, catalog.ToIdentifier(ns, "events"))
+			_ = cat.DropNamespace(ctx, catalog.ToIdentifier(ns))
+		}
+	})
+	opt := func(key string) sdk.WriteOptions {
+		return sdk.WriteOptions{Columns: events.Names(), Schema: events, BatchKey: key}
+	}
+	for i := range 10 {
+		if _, err := tbl.Write(ctx, eventRows(100, 100*i), opt(fmt.Sprintf("base-%d", i))); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// The other process: the same catalog Name, a connection of its own.
+	db, err := sql.Open("pgx", dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	props := ice.Properties{"warehouse": store.warehouse()}
+	maps.Copy(props, store.io())
+	other, err := sqlcat.NewCatalog(ctx, name, db, sqlcat.Postgres, props)
+	if err != nil {
+		t.Fatal(err)
+	}
+	appender := Table{Catalog: Catalog{Name: name, Conn: other}, Namespace: ns, Name: "events"}
+	appended := make(chan error, 1)
+	go func() {
+		for i := range 20 {
+			if _, err := appender.Write(ctx, eventRows(10, 100000+10*i), opt(fmt.Sprintf("late-%d", i))); err != nil {
+				appended <- err
+				return
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		appended <- nil
+	}()
+
+	filter := ice.IsIn(ice.Reference("event_id"), ids(0, 500)...)
+	res, err := tbl.Overwrite(ctx, arrowRows(t, 100, 0), filter, sdk.WriteOptions{BatchKey: "overwrite"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := <-appended; err != nil {
+		t.Fatalf("the appender: %v", err)
+	}
+	if res.RowsLoaded != 100 {
+		t.Errorf("the overwrite wrote %d rows, want 100", res.RowsLoaded)
+	}
+	if _, records := planned(t, tbl); records != 1000+200-500+100 {
+		t.Errorf("%d records, want %d", records, 1000+200-500+100)
+	}
+	if n := matching(t, tbl, filter); n != 100 {
+		t.Errorf("%d rows under the filter, want the overwrite's 100", n)
+	}
+	if n := matching(t, tbl, ice.IsIn(ice.Reference("event_id"), ids(100000, 200)...)); n != 200 {
+		t.Errorf("%d of the 200 appended rows are read", n)
+	}
+}

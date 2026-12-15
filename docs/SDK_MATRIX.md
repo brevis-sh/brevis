@@ -266,6 +266,7 @@ apart from the SDK; see `sdk/iceberg/CHANGELOG.md`.
 | `CommitRetries`, `CommitWithin` | a conflicting commit is retried with backoff; ten attempts in thirty seconds by default |
 | `BatchKey` (in `WriteOptions`) | goes into the snapshot summary as `brevis.batch-key`; the same key twice is one snapshot and `Strategy: "already-committed"` |
 | `Delete(ctx, filter, opt)` | removes the rows an iceberg-go expression matches, copy-on-write: files are rewritten, no delete file is written; a table set to `merge-on-read` is refused; takes `BatchKey` and refuses every other option; `RowsLoaded` is the rows removed |
+| `Overwrite(ctx, rows, filter, opt)` | replaces what the filter matches (every row when `nil`) with Arrow `rows`, copy-on-write; the rows are written once and a conflicting commit reapplies delete-and-add on the reloaded table, as two snapshots in one commit; the rows' columns must be the table's, both ways; a missing table is created from the rows' Arrow schema under `CreateTable`; takes `BatchKey`, looked for before any file is written |
 | copy-on-write | a created table sets `write.delete.mode`, `write.update.mode` and `write.merge.mode` to `copy-on-write` |
 | the type map | `string`, `long`, `double`, `decimal(38, 9)`, `boolean`, `timestamptz`, `date`, `string` for `json`, `binary`; declared, never inferred |
 | `Locate()` | `iceberg://{catalog}/{namespace}/{table}`, without opening anything |
