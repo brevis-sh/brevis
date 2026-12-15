@@ -33,6 +33,35 @@ import; a lake on Postgres or REST compiles no SQLite. The module's tests use
 `modernc.org/sqlite`, which iceberg-go already requires, so a consumer's
 module graph does not change.
 
+### Added: `Table.Delete`, rows out by a filter, copy-on-write
+
+`Table.Delete(ctx, filter, opt)` removes the rows an iceberg-go expression
+matches (`iceberg.EqualTo`, `IsIn`, `GreaterThanEqual`...): each data file
+whose column bounds admit a match is rewritten without the matching rows,
+and no delete file is written, so `Table.Plan` keeps reading the table.
+Every row is `iceberg.AlwaysTrue{}`, said explicitly: a nil filter is
+refused. A filter no file's bounds admit commits nothing (iceberg-go alone
+would commit an empty snapshot).
+
+It takes the `BatchKey` as an append does: a key already in a snapshot
+deletes nothing and reports `already-committed`, and `Landed` answers for
+it. Every other `WriteOptions` field is refused by name. `RowsLoaded` is the
+rows removed: the snapshot's `deleted-records` less its `added-records`,
+since copy-on-write takes whole files out and puts them back rewritten.
+
+A file whose bounds straddle a value but that holds no match is rewritten
+unchanged: iceberg-go decides on metadata, and reading every candidate
+first would cost a full read.
+
+### Changed: created tables are copy-on-write, said explicitly
+
+A created table sets `write.delete.mode`, `write.update.mode` and
+`write.merge.mode` to `copy-on-write`, so Spark or Trino writing to it do
+not switch to merge-on-read. `Delete` refuses a table whose
+`write.delete.mode` is `merge-on-read`, naming the property: iceberg-go
+would write delete files, and `Plan` refuses those. Tables created before
+this release carry no such property; iceberg-go's default is copy-on-write.
+
 ## [0.3.1] - 2026-12-15
 
 ### Security: golang.org/x/net v0.64.0

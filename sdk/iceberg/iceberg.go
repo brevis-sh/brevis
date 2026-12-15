@@ -240,14 +240,19 @@ func (t Table) createWanted(opt sdk.WriteOptions) (bool, string) {
 // tableProperties is what a created table carries: format v2, which every
 // reader of 2026 understands and v3's variant does not yet; zstd, the
 // Parquet codec DuckDB, Spark and Trino all read and the one that keeps a
-// landing table small; and commit retries on, so that the CAS form of a
-// conflict is redone by iceberg-go without rewriting the files.
+// landing table small; commit retries on, so that the CAS form of a
+// conflict is redone by iceberg-go without rewriting the files; and
+// copy-on-write for every row-level operation (see delete.go).
 func tableProperties() ice.Properties {
-	return ice.Properties{
+	p := ice.Properties{
 		"format-version":            "2",
 		table.ParquetCompressionKey: "zstd",
 		table.CommitNumRetriesKey:   "4",
 	}
+	for _, k := range rowLevelModes {
+		p[k] = copyOnWrite
+	}
+	return p
 }
 
 // report fills the result from the snapshot the append produced: the rows
