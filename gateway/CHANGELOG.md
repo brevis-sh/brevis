@@ -14,6 +14,30 @@ the versions follow [SemVer](https://semver.org/).
 
 ---
 
+## [Unreleased]
+
+### Added: `gateway maintain`, the upkeep a destination needs and serving does not do
+
+- **`gateway maintain [--stream <name>] [--dry-run] <config.yaml>`** builds
+  each stream's sink the way the gateway does and asks the ones that are a
+  `Maintainer` for their upkeep, one line per stream. It serves nothing and
+  exits: a CronJob runs it with the gateway's image and config. A stream that
+  fails does not stop the others and makes the exit non-zero; a config whose
+  sinks have no upkeep prints `nothing to maintain` and exits 0.
+- **`Maintainer`**, an optional sink interface beside `Reconciler`:
+  `Maintain(ctx, MaintainRequest) (report string, err error)`. Never called
+  while the gateway serves: upkeep reads and rewrites a destination's files,
+  and with several replicas every one would do it at once.
+- **`MaintainRequest.KeepHistorySince`** is when the oldest batch of the
+  stream's dead letter that no resend delivered was buried, and a sink must
+  not expire history while it is set: a resend finds out whether its batch
+  already landed by looking for it there. A batch that does not say when it
+  was buried holds history from the epoch, and a dead letter that cannot be
+  read leaves the stream unmaintained, with an error.
+
+No sink implements `Maintainer` in this release's library; the Iceberg sink
+does, in its own module.
+
 ## [0.37.1] — 2026-12-14
 
 ### Changed: Go 1.27, iceberg-go v0.8.0 and dependencies
