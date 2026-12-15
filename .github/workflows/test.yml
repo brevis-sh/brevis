@@ -1098,35 +1098,35 @@ jobs:
       # not a matrix either: a matrix would install the scanner four times to
       # avoid writing the module name four times.
       - name: Upload the engine's results
-        uses: github/codeql-action/upload-sarif@v3
+        uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: gosec-results/engine.sarif
           category: gosec-engine
           wait-for-processing: true
 
       - name: Upload the SDK's results
-        uses: github/codeql-action/upload-sarif@v3
+        uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: gosec-results/sdk.sarif
           category: gosec-sdk
           wait-for-processing: true
 
       - name: Upload the gateway's results
-        uses: github/codeql-action/upload-sarif@v3
+        uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: gosec-results/gateway.sarif
           category: gosec-gateway
           wait-for-processing: true
 
       - name: Upload the gateway Iceberg sink's results
-        uses: github/codeql-action/upload-sarif@v3
+        uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: gosec-results/gateway-iceberg.sarif
           category: gosec-gateway-iceberg
           wait-for-processing: true
 
       - name: Upload brevis-sql's results
-        uses: github/codeql-action/upload-sarif@v3
+        uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: gosec-results/sql.sarif
           category: gosec-sql
