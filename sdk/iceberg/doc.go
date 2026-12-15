@@ -10,9 +10,11 @@
 // What the destination will and will not do is written down before the code,
 // in the spec this module is built from, and the short version is:
 //
-//   - append only. Dedup and schema evolution are refused by name, never
+//   - Write appends. Dedup and schema evolution are refused by name, never
 //     accepted and ignored; a retried batch lands once through the BatchKey
-//     the SDK already carries, recorded in the snapshot's summary.
+//     the SDK already carries, recorded in the snapshot's summary. Delete
+//     removes rows by a filter, copy-on-write, under the same key: no
+//     operation here writes a delete file, and created tables say so.
 //   - no type inference. CreateTable needs a Schema, as every SQL destination
 //     in this SDK does, and the nine SDK column types map to Iceberg types by
 //     a fixed table.

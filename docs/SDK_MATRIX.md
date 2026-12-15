@@ -265,6 +265,8 @@ apart from the SDK; see `sdk/iceberg/CHANGELOG.md`.
 | `CreateTable` | three-state like BigQuery's: `nil` lets the engine decide; needs `Schema` |
 | `CommitRetries`, `CommitWithin` | a conflicting commit is retried with backoff; ten attempts in thirty seconds by default |
 | `BatchKey` (in `WriteOptions`) | goes into the snapshot summary as `brevis.batch-key`; the same key twice is one snapshot and `Strategy: "already-committed"` |
+| `Delete(ctx, filter, opt)` | removes the rows an iceberg-go expression matches, copy-on-write: files are rewritten, no delete file is written; a table set to `merge-on-read` is refused; takes `BatchKey` and refuses every other option; `RowsLoaded` is the rows removed |
+| copy-on-write | a created table sets `write.delete.mode`, `write.update.mode` and `write.merge.mode` to `copy-on-write` |
 | the type map | `string`, `long`, `double`, `decimal(38, 9)`, `boolean`, `timestamptz`, `date`, `string` for `json`, `binary`; declared, never inferred |
 | `Locate()` | `iceberg://{catalog}/{namespace}/{table}`, without opening anything |
 | `Configuration()` | catalog, type, server without userinfo, warehouse, table, options; never a DSN, token, credential or key |
