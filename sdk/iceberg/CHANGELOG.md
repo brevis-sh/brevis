@@ -15,6 +15,17 @@ the versions follow [SemVer](https://semver.org/).
 
 ---
 
+## [Unreleased]
+
+### Added: `iceberg.Table` takes `Target.BatchKey`
+
+`sdk.Load(ctx, data, sdk.Target{To: lake, BatchKey: run.ID})` lands a re-run
+of the same load once: `Table` implements `sdk.BatchKeyer`, so the facade
+hands the key over instead of refusing it, and `Write` commits a key once, as
+it already did for a caller of `Write`. The module requires `sdk` v0.90.0,
+the release that has the field; requiring it moves the AWS SDK, `pgx` and a
+few indirect dependencies forward, by minimum version selection.
+
 ## [0.4.0] - 2026-12-15
 
 ### Added: the SQLite catalog, a lake with no server
