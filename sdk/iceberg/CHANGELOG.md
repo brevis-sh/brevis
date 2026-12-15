@@ -31,6 +31,32 @@ was measured slower and, through its view API, wrong. A snapshot with delete
 files is refused with `ErrDeleteFiles`, never planned as if the deletes were
 not there, because a reader of the file list alone would count deleted rows.
 
+### Added: `Table.Maintain`, the upkeep a table of small appends needs
+
+A table the gateway appends to every minute gains a file, a manifest and a
+snapshot a minute. `Table.Maintain(ctx, m)` runs, in this order and each on
+what the step before left: compaction (`Compact`, toward `TargetFileSize`,
+512 MiB unless the table says otherwise), the manifest rewrite
+(`RewriteManifests`), snapshot expiry (`ExpireOlderThan`, keeping
+`RetainLast`), and the removal of files no snapshot references
+(`OrphansOlderThan`). `DefaultMaintenance()` is Iceberg's defaults: all four,
+seven days, the last ten, orphans after three days. `DryRun` plans and
+reports every step and changes nothing. The work is iceberg-go's; what this
+module adds is what iceberg-go does not know about this writer:
+
+- Compaction reads and rewrites the files once, and only its commit is
+  retried: on a conflict the table is reloaded and the same result applied to
+  the new base, with `Write`'s limits and backoff, so the files appended
+  meanwhile stay. A compaction whose input another one already replaced gives
+  up without an error, and says so in `MaintenanceReport.Skipped`. Its
+  snapshot carries `brevis.maintenance=compact`.
+- `KeepHistorySince` holds expiry: a batch key is found in the snapshots that
+  exist, so a snapshot expired before its batch is replayed lets the replay
+  land twice. The gateway sets it while a stream has an unresolved dead
+  letter.
+- `OrphansOlderThan` under 24 hours is refused: a writer puts its Parquet in
+  the table before it commits, and a shorter age could remove it.
+
 ## [0.2.1] - 2026-12-14
 
 ### Changed: on iceberg-go v0.8.0, and Go 1.27
