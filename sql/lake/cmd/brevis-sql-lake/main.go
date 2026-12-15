@@ -1,0 +1,141 @@
+// Command brevis-sql-lake builds a brevis-sql project on an Iceberg lake.
+//
+//	brevis-sql-lake compile --project .
+//	brevis-sql-lake graph   --project .
+//	brevis-sql-lake build   --project . --connection lake
+//
+// The same models/ as brevis-sql, the same headers; the connection is a
+// `dialect: lake` entry of the project's brevis.yaml. Its own binary because
+// it carries DuckDB, through cgo, and brevis-sql does not.
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"time"
+
+	_ "github.com/apache/iceberg-go/io/gocloud/s3" // a warehouse on S3
+	_ "modernc.org/sqlite"                         // the "sqlite" driver a SQLite catalog opens
+
+	"brevis.sh/brevis/sql/internal/dialect/postgres"
+	"brevis.sh/brevis/sql/internal/project"
+	"brevis.sh/brevis/sql/lake"
+)
+
+func main() {
+	if err := run(os.Args[1:], os.Stdout); err != nil {
+		fmt.Fprintln(os.Stderr, "brevis-sql-lake:", err)
+		os.Exit(1)
+	}
+}
+
+func run(args []string, out io.Writer) error {
+	if len(args) == 0 {
+		usage(os.Stderr)
+		return fmt.Errorf("say which command")
+	}
+	cmd, rest := args[0], args[1:]
+	if cmd == "--help" || cmd == "-h" || cmd == "help" {
+		usage(out)
+		return nil
+	}
+	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
+	root := fs.String("project", ".", "the directory holding models/ and brevis.yaml")
+	sel := fs.String("select", "", "one model, or `model+` for it and everything downstream")
+	conn := fs.String("connection", "", "the `dialect: lake` connection in brevis.yaml (build)")
+	if err := fs.Parse(rest); err != nil {
+		return err
+	}
+	switch cmd {
+	case "compile", "graph", "build":
+	default:
+		usage(os.Stderr)
+		return fmt.Errorf("%q is not a command", cmd)
+	}
+
+	// Read as Postgres reads it: DuckDB folds an unquoted name the same way.
+	p, err := project.Load(*root, postgres.Dialect{}.Name())
+	if err != nil {
+		return err
+	}
+	order, err := p.Select(*sel)
+	if err != nil {
+		return err
+	}
+
+	switch cmd {
+	case "compile":
+		_, _ = fmt.Fprintf(out, "%d models, %d to build\n", len(p.Models), len(order))
+		for _, ref := range order {
+			m := p.Models[ref]
+			_, _ = fmt.Fprintf(out, "  %-34s %-11s %d test(s)\n", ref, m.Materialized, len(m.Tests))
+		}
+		return nil
+	case "graph":
+		for _, ref := range order {
+			_, _ = fmt.Fprintln(out, ref)
+			for _, d := range p.Edges[ref] {
+				_, _ = fmt.Fprintf(out, "  ├─ %s\n", d)
+			}
+			for _, s := range p.Sources[ref] {
+				_, _ = fmt.Fprintf(out, "  └─ %s (source)\n", s)
+			}
+		}
+		return nil
+	}
+
+	if *conn == "" {
+		return fmt.Errorf("build needs --connection, the name of a `dialect: lake` entry in brevis.yaml")
+	}
+	c, err := lake.LoadConnection(filepath.Join(*root, "brevis.yaml"), *conn)
+	if err != nil {
+		return err
+	}
+	res, err := lake.Build(context.Background(), c, p, order)
+	// REPORTED EVEN WHEN IT FAILED: the models before the failure did land.
+	for _, b := range res.Built {
+		_, _ = fmt.Fprintf(out, "  %-34s %-11s %s\n", b.Ref, b.Kind, b.Took.Round(time.Millisecond))
+		_, _ = fmt.Fprintln(out, landedLine(b.Target, b.Rows))
+	}
+	if err != nil {
+		return err
+	}
+	_, _ = fmt.Fprintf(out, "%d models built on the lake %s\n", len(res.Built), *conn)
+	return nil
+}
+
+// landedLine is brevis-sql's: how a step tells the engine what it wrote, on
+// one line, marshalled so a name cannot break it.
+//
+//	@brevis:{"type":"landed","target":"iceberg://lake/silver/orders","rows":48213}
+func landedLine(target string, rows *int64) string {
+	encoded, err := json.Marshal(struct {
+		Type   string `json:"type"`
+		Target string `json:"target"`
+		Rows   *int64 `json:"rows,omitempty"`
+	}{"landed", target, rows})
+	if err != nil {
+		return "# brevis-sql-lake could not encode a landing for " + target
+	}
+	return "@brevis:" + string(encoded)
+}
+
+func usage(w io.Writer) {
+	_, _ = fmt.Fprint(w, `usage: brevis-sql-lake <command> [flags]
+
+commands:
+  compile   read every model and the order, connecting to nothing
+  graph     print the order with each model's models and sources
+  build     build the models on the lake
+
+flags:
+  --project DIR      the directory holding models/ and brevis.yaml (default .)
+  --select MODEL     one model, or MODEL+ for it and everything downstream
+  --connection NAME  the dialect: lake connection in brevis.yaml   (build)
+`)
+}
