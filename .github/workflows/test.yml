@@ -396,10 +396,14 @@ jobs:
 
       # NO MODULE CALLS A KNOWN VULNERABILITY. govulncheck, on every go.mod:
       # gateway 0.37.1 shipped an x/net with one, and nothing else here reads
-      # the vulnerability database. The script says why.
+      # the vulnerability database. The script says why. check-latest: the
+      # runner's cached 1.27 lags (1.27.4 on 2026-12-15), and govulncheck
+      # judges the standard library of the Go that runs it, while the images
+      # build on golang:1.27, the newest patch.
       - uses: actions/setup-go@v7
         with:
           go-version: '1.27'
+          check-latest: true
       - name: No module calls a known vulnerability
         run: ./.github/scripts/vuln-check.sh
 
