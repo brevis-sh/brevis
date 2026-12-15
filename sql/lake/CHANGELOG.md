@@ -29,5 +29,15 @@ the versions follow [SemVer](https://semver.org/).
   `@brevis:{"type":"landed","target":"iceberg://{catalog}/{namespace}/{table}","rows":N}`.
 - Run by the engine, a model's write carries the run's id: a step retried in
   the same run lands nothing twice, and its landed line has no `rows`.
-- `materialized: view` is refused (only DuckDB could read it), and
-  `incremental` is refused until it is built here.
+- `materialized: incremental` builds as on Postgres, with the Postgres
+  dialect's SQL: the first build, or `--full-refresh`, is a table build; from
+  then on the rows past the target's watermark (with `lookback`), one per
+  `unique_key`, the latest by watermark, replace the rows those keys had, in
+  one copy-on-write commit. A build with nothing new commits nothing. A key
+  is matched when it is an integer, text, date or timestamp; any other type
+  is refused by the column's name. A NULL key replaces nothing, as Postgres's
+  MERGE.
+- The incremental models' watermarks after the build are published on
+  brevis-sql's context line, keyed by model:
+  `@brevis:{"type":"context","value":{"silver.orders":"2026-03-11T04:00:00Z"}}`.
+- `materialized: view` is refused: only DuckDB could read it.
