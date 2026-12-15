@@ -14,6 +14,16 @@ the versions follow [SemVer](https://semver.org/).
 
 ---
 
+## [0.38.1] — 2026-12-15
+
+### Security: golang.org/x/net v0.64.0
+
+- 0.38.0 and earlier shipped `golang.org/x/net` v0.63.0, which has
+  GO-2026-7051: excessive CPU in IDNA processing. The gateway reaches it
+  through its own HTTP client, for example the console token sync. The
+  gateway, its Iceberg sink and `cmd/gateway` now require v0.64.0. Upgrade
+  from 0.38.0; nothing else changes.
+
 ## [0.38.0] — 2026-12-15
 
 ### Added: `gateway maintain`, the upkeep a destination needs and serving does not do

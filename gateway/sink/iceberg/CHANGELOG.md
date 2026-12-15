@@ -26,6 +26,11 @@ the key in the snapshots. `DryRun` reports and changes nothing.
 
 The module requires `sdk/iceberg` v0.3.0 and `gateway` v0.38.0.
 
+### Security: golang.org/x/net v0.64.0
+
+The sink requires `golang.org/x/net` v0.64.0, which fixes GO-2026-7051
+(excessive CPU in IDNA processing, reached through `net/http`).
+
 ## [0.1.1] - 2026-12-14
 
 ### Changed: on sdk/iceberg 0.2.1, iceberg-go v0.8.0 and Go 1.27
