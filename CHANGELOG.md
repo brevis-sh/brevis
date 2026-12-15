@@ -26,6 +26,8 @@ and stay as written: a changelog records what was decided on a date.
 
 ## [Unreleased]
 
+## [0.90.0] — 2026-12-15
+
 ### Added: `Target.BatchKey`, a load a replay lands once
 
 `sdk.Load(ctx, data, sdk.Target{To: lake, BatchKey: run.ID})` names the load
