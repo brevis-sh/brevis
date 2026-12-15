@@ -13,6 +13,14 @@ the versions follow [SemVer](https://semver.org/).
 
 ---
 
+## [Unreleased]
+
+### Changed: requires `sdk` v0.90.0
+
+`sdk/iceberg` in this tree requires `sdk` v0.90.0 (for `Target.BatchKey`),
+and the sink builds against that tree through its `replace`, so its own
+requirement moves with it. Nothing the sink does changes.
+
 ## [0.2.1] - 2026-12-15
 
 ### Security: golang.org/x/net v0.64.0

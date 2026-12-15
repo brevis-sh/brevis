@@ -17,7 +17,7 @@ replace (
 
 require (
 	brevis.sh/brevis/gateway v0.38.0
-	brevis.sh/brevis/sdk v0.88.0
+	brevis.sh/brevis/sdk v0.90.0
 	brevis.sh/brevis/sdk/iceberg v0.3.0
 	github.com/apache/iceberg-go v0.8.0
 	github.com/aws/aws-sdk-go-v2 v1.49.0
