@@ -128,7 +128,7 @@ func TestAProjectBuildsInOrderOnTheLake(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	res, err := Build(t.Context(), c, p, order)
+	res, err := Build(t.Context(), c, p, order, Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -151,7 +151,7 @@ func TestATableIsReplacedOnEveryBuild(t *testing.T) {
 	p := projectOf(t, map[string]string{"silver.by_sku": bySku})
 	for _, n := range []int{7000, 70} {
 		seed(t, c, n)
-		if _, err := Build(t.Context(), c, p, []string{"silver.by_sku"}); err != nil {
+		if _, err := Build(t.Context(), c, p, []string{"silver.by_sku"}, Options{}); err != nil {
 			t.Fatal(err)
 		}
 		if got := read(t, c, "SELECT count(*), sum(n)::BIGINT FROM silver.by_sku", "silver.by_sku"); !slices.Equal(got, []string{"7", strconv.Itoa(n)}) {
@@ -166,11 +166,11 @@ func TestARetryInTheSameRunLandsNothing(t *testing.T) {
 	t.Setenv(sdk.EnvRunID, "run-42")
 	c := lakeOf(t, 70)
 	p := projectOf(t, map[string]string{"silver.by_sku": bySku})
-	if _, err := Build(t.Context(), c, p, []string{"silver.by_sku"}); err != nil {
+	if _, err := Build(t.Context(), c, p, []string{"silver.by_sku"}, Options{}); err != nil {
 		t.Fatal(err)
 	}
 	seed(t, c, 7000) // what a retry would land if it wrote
-	res, err := Build(t.Context(), c, p, []string{"silver.by_sku"})
+	res, err := Build(t.Context(), c, p, []string{"silver.by_sku"}, Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -189,7 +189,7 @@ func TestWhatTheLakeDoesNotBuildIsRefusedByName(t *testing.T) {
 		{"silver.loose", "/* brevis\nmaterialized: table\n*/\nSELECT * FROM orders", `"orders"`},
 	} {
 		p := projectOf(t, map[string]string{tc.name: tc.sql})
-		_, err := Build(t.Context(), c, p, []string{tc.name})
+		_, err := Build(t.Context(), c, p, []string{tc.name}, Options{})
 		if err == nil || !strings.Contains(err.Error(), tc.name) || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: %v; want a refusal naming the model and %s", tc.name, err, tc.want)
 		}

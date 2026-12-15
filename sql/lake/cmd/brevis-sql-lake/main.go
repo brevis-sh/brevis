@@ -48,6 +48,7 @@ func run(args []string, out io.Writer) error {
 	root := fs.String("project", ".", "the directory holding models/ and brevis.yaml")
 	sel := fs.String("select", "", "one model, or `model+` for it and everything downstream")
 	conn := fs.String("connection", "", "the `dialect: lake` connection in brevis.yaml (build)")
+	full := fs.Bool("full-refresh", false, "rebuild every incremental model from scratch (build)")
 	if err := fs.Parse(rest); err != nil {
 		return err
 	}
@@ -96,11 +97,20 @@ func run(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	res, err := lake.Build(context.Background(), c, p, order)
+	res, err := lake.Build(context.Background(), c, p, order, lake.Options{FullRefresh: *full})
 	// REPORTED EVEN WHEN IT FAILED: the models before the failure did land.
+	marks := map[string]string{}
 	for _, b := range res.Built {
 		_, _ = fmt.Fprintf(out, "  %-34s %-11s %s\n", b.Ref, b.Kind, b.Took.Round(time.Millisecond))
 		_, _ = fmt.Fprintln(out, landedLine(b.Target, b.Rows))
+		if b.Watermark != "" {
+			marks[b.Ref] = b.Watermark
+		}
+	}
+	// brevis-sql's context line, after the landings and only when there is
+	// a watermark: an empty object would clear what an earlier run published.
+	if len(marks) > 0 {
+		_, _ = fmt.Fprintln(out, contextLine(marks))
 	}
 	if err != nil {
 		return err
@@ -125,6 +135,21 @@ func landedLine(target string, rows *int64) string {
 	return "@brevis:" + string(encoded)
 }
 
+// contextLine is brevis-sql's: the incremental models' new watermarks, keyed
+// by model, for the steps below.
+//
+//	@brevis:{"type":"context","value":{"silver.orders":"2026-03-11T04:00:00Z"}}
+func contextLine(marks map[string]string) string {
+	encoded, err := json.Marshal(struct {
+		Type  string            `json:"type"`
+		Value map[string]string `json:"value"`
+	}{"context", marks})
+	if err != nil {
+		return "# brevis-sql-lake could not encode the watermarks"
+	}
+	return "@brevis:" + string(encoded)
+}
+
 func usage(w io.Writer) {
 	_, _ = fmt.Fprint(w, `usage: brevis-sql-lake <command> [flags]
 
@@ -137,5 +162,6 @@ flags:
   --project DIR      the directory holding models/ and brevis.yaml (default .)
   --select MODEL     one model, or MODEL+ for it and everything downstream
   --connection NAME  the dialect: lake connection in brevis.yaml   (build)
+  --full-refresh     rebuild every incremental model from scratch   (build)
 `)
 }

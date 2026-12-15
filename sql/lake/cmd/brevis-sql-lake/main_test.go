@@ -79,3 +79,47 @@ func TestBuildWithoutAConnectionIsRefused(t *testing.T) {
 		t.Errorf("%v; want a refusal naming --connection", err)
 	}
 }
+
+// AN INCREMENTAL MODEL PUBLISHES ITS WATERMARK on brevis-sql's context line,
+// keyed by model, after the landed lines; --full-refresh is a flag of build.
+func TestBuildPublishesTheWatermark(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("LAKE_DSN", "file:"+filepath.Join(root, "catalog.db"))
+	write(t, filepath.Join(root, "brevis.yaml"), `connections:
+  - name: marks
+    dialect: lake
+    catalog:
+      type: sqlite
+      dsn_from: LAKE_DSN
+      warehouse: file://`+filepath.Join(root, "warehouse")+"\n")
+	write(t, filepath.Join(root, "models/silver/events.sql"), "/* brevis\nmaterialized: incremental\n"+
+		"unique_key: [id]\nwatermark: updated_at\n*/\nSELECT id, updated_at FROM bronze.events\n")
+
+	c, err := lake.LoadConnection(filepath.Join(root, "brevis.yaml"), "marks")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := duck.Open(t.Context(), duck.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	yes := true
+	events := iceberg.Table{Catalog: c.Catalog, Namespace: "bronze", Name: "events", CreateTable: &yes}
+	_, err = s.Land(t.Context(), "SELECT i AS id, TIMESTAMP '2026-03-11 00:00:00' + to_hours(i) AS updated_at FROM range(5) t(i)",
+		events, nil, sdk.WriteOptions{})
+	_ = s.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, args := range [][]string{{}, {"--full-refresh"}} {
+		var out bytes.Buffer
+		if err := run(append([]string{"build", "--project", root, "--connection", "marks"}, args...), &out); err != nil {
+			t.Fatalf("%v: %v\n%s", args, err, out.String())
+		}
+		want := `@brevis:{"type":"context","value":{"silver.events":"2026-03-11T04:00:00Z"}}`
+		if !strings.Contains(out.String(), `"rows":5}`+"\n"+want+"\n") {
+			t.Errorf("%v: the output has no %s after the landed line:\n%s", args, want, out.String())
+		}
+	}
+}
