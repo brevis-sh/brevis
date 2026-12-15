@@ -205,3 +205,18 @@ func TestTheLearnedLimitNeverOverridesPaused(t *testing.T) {
 		t.Errorf("%s, want paused", got)
 	}
 }
+
+// A monthly writer that walks its month in the first days and then runs empty
+// is quiet by its cron, not stopped, however daily its recent landings were.
+func TestTheCronsOwnGapIsSilenceTheTableMayKeep(t *testing.T) {
+	monthly := sched("0 13 1-5 * *", "UTC")
+	w := Writer{Schedule: monthly, Last: at("2026-12-05T13:01:00Z"), Landed: at("2026-12-02T13:54:00Z"), MaxGap: 24 * time.Hour, Runs: 30}
+	if got := Freshness(w, at("2026-12-15T21:00:00Z")).Status; got != OnTime {
+		t.Errorf("thirteen days into a monthly cron's quiet: %s, want on_time", got)
+	}
+	// Two whole cycles without data is still a stopped table.
+	w.Last = at("2027-02-05T13:01:00Z")
+	if got := Freshness(w, at("2027-02-06T10:00:00Z")).Status; got != Stale {
+		t.Errorf("two months without data: %s, want stale", got)
+	}
+}
