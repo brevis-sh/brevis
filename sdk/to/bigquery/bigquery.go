@@ -111,6 +111,12 @@ func (b Table) Describe() string {
 	return fmt.Sprintf("%s.%s", dataset, b.Name)
 }
 
+var _ core.BatchKeyer = Table{}
+
+// TakesBatchKey satisfies sdk.BatchKeyer: the load job is named after the
+// key, so a retry finds the job an earlier attempt started.
+func (Table) TakesBatchKey() {}
+
 var _ core.Locator = Table{}
 
 // Locate satisfies sdk.Locator: bigquery://project/dataset/table.

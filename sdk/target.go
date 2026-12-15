@@ -148,6 +148,22 @@ type Target struct {
 	// Result sums the batches: Rows, Ignored and Bytes are the total, and
 	// RowErrors gathers them all.
 	FlushEvery int
+
+	// BatchKey names this load as ONE write, so a replay of it lands nothing:
+	//
+	//	sdk.Load(ctx, data, sdk.Target{To: lake, BatchKey: sdk.RunContextFromEnv().ID})
+	//
+	// A destination takes it by implementing BatchKeyer: bigquery.Table names
+	// the load job after it, and iceberg.Table, which commits a key once, from
+	// the sdk/iceberg release that requires this SDK. Any other refuses it,
+	// naming itself: a key it accepted and ignored would
+	// land the replay twice. Use a key that is the same on every attempt of
+	// the same load -- the run's ID, not a timestamp.
+	//
+	// Refused with FlushEvery: one key names one write, and split into batches
+	// a replay is only the same write if the source returns the same records
+	// in the same order, which the SDK cannot know.
+	BatchKey string
 }
 
 // ValidateTarget checks what the facade can check without touching the
@@ -188,6 +204,19 @@ func (d Target) validate() error {
 				d.DedupKey, strings.Join(declared, ", "))
 		}
 	}
+	if d.BatchKey != "" {
+		if d.FlushEvery > 0 {
+			return fmt.Errorf("Target sets both BatchKey and FlushEvery, and one key names " +
+				"one write: split into batches, a replay is only the same write if the source " +
+				"returns the same records in the same order, which the SDK cannot know. " +
+				"Drop FlushEvery, or BatchKey")
+		}
+		if _, takes := d.To.(core.BatchKeyer); !takes {
+			return fmt.Errorf("Target.BatchKey is set, and %T (%s) does not take one: it would "+
+				"write a replay again. A destination that makes a write idempotent by its key "+
+				"implements sdk.BatchKeyer, as bigquery.Table does", d.To, d.To.Describe())
+		}
+	}
 	return nil
 }
 
@@ -208,6 +237,7 @@ func (d Target) options(run RunContext) core.WriteOptions {
 		PartitionBy: d.PartitionBy,
 		Dedup:       d.Dedup,
 		DedupKey:    d.DedupKey,
+		BatchKey:    d.BatchKey,
 		Run:         run,
 	}
 }

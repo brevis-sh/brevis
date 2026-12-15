@@ -26,6 +26,21 @@ and stay as written: a changelog records what was decided on a date.
 
 ## [Unreleased]
 
+### Added: `Target.BatchKey`, a load a replay lands once
+
+`sdk.Load(ctx, data, sdk.Target{To: lake, BatchKey: run.ID})` names the load
+as one write and hands the key to the destination as `WriteOptions.BatchKey`,
+which until now only a caller of `Write` could set. `bigquery.Table` names the
+load job after it; `iceberg.Table`, which commits a key once so a re-run of the
+same load lands nothing, takes it from the `sdk/iceberg` release that requires
+this SDK.
+
+A destination takes the key through the new optional interface
+`sdk.BatchKeyer`, which a writer of your own may implement; any other refuses
+the field, naming itself, instead of writing the replay again. `BatchKey` with `FlushEvery` is refused: split into batches, a
+replay is only the same write if the source returns the same records in the
+same order, which the SDK cannot know. Without `BatchKey`, nothing changes.
+
 ## [otelmeter 0.2.1, brevis-sdk 0.1.1] — 2026-12-15
 
 ### Security: the CLI on golang.org/x/net v0.64.0 and klauspost/compress v1.20.3

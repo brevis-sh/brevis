@@ -185,6 +185,7 @@ inverse — pgx's path types every value, and `database/sql`'s passes `any` alon
 | `Columns` (the declaration) | yes | yes | yes | yes | yes | yes |
 | the two ingestion columns | from `Transform`; `NOT NULL` when declared | from `Transform` | from `Transform` | from `Transform` | from `Transform` | from `Transform`; required when declared |
 | `Dedup: DedupMerge` | yes, through `MERGE` | **refused** | `ON CONFLICT` | `INSERT ... ON DUPLICATE KEY UPDATE` | `MERGE` | **refused** — `BatchKey` makes a replay land once |
+| `Target.BatchKey` | yes, the load job is named after it | **refused** | **refused** | **refused** | from the `sdk/iceberg` release that requires this SDK; `Write` already commits `WriteOptions.BatchKey` once |
 | creating the destination | `CreateTable`, `CreateSQL` | creates the directory | **no** | **no** | **no** | `CreateTable` from `Schema`, and the namespace |
 | partitioning | by day on `ingestion_loaded_at` | `PartitionBy` becomes `field=value/` | not applicable | not applicable | not applicable | `day(PartitionBy)`; an existing table has to match |
 | clustering | `ClusterBy` | not applicable | not applicable | not applicable | not applicable | not applicable |
@@ -205,6 +206,8 @@ inverse — pgx's path types every value, and `database/sql`'s passes `any` alon
 | a cloud `Path` with no `Store`, or a `Store` for another scheme | **error** naming both sides |
 | `DedupMerge` with no unique index on Postgres/MySQL | **error** — `ON CONFLICT`/`INSERT ... ON DUPLICATE KEY UPDATE` would have nothing to match, and every run would insert duplicates |
 | an access key instead of `IAMRole` on Redshift | **error** — the key would end up in the cluster's query log |
+| `Target.BatchKey` on a destination that does not take one | **error** naming the destination — it would write a replay again |
+| `Target.BatchKey` + `FlushEvery` | **error** — one key names one write, and a replay split into batches is only the same write if the source returns the same records in the same order |
 | `Dedup` on `iceberg.Table` | **error** — no key to match on at append time; `BatchKey` is what makes a retried batch land once |
 | a `Default` or a `Unique` in the `Schema` of `iceberg.Table` | **error** naming the column — an Iceberg table has nothing that applies either |
 | `PartitionBy` on an existing Iceberg table that is not `day(column)` | **error** saying what the table has — the table does not change |
