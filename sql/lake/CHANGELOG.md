@@ -15,7 +15,15 @@ the versions follow [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-15
+
 ### Added
+
+- The image, `brevissh/brevis-sql-lake`, for linux/amd64 and linux/arm64:
+  `distroless/cc`, no shell, a non-root user, with DuckDB's `httpfs` for its
+  platform at `/opt/duckdb/extensions`, pinned by sha256. A project on S3
+  says `extensions: /opt/duckdb/extensions` and nothing is downloaded at run
+  time. The release builds a project on S3 with the image before pushing it.
 
 - `brevis-sql-lake compile | graph | build`, over a `dialect: lake` entry of
   the project's `brevis.yaml`. Its `catalog:` block is the gateway's

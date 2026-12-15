@@ -1,0 +1,170 @@
+# Publishes brevis-sql-lake's image on every `sql/lake/v*` tag.
+#
+# Its own tag and its own version, apart from brevis-sql's, for the reason its
+# module is apart: it carries DuckDB through cgo, and brevis-sql stays a
+# static binary. The shape is release-sql.yml's; what differs is said where it
+# differs.
+name: release brevis-sql-lake
+
+on:
+  push:
+    tags: ["sql/lake/v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to publish (e.g. 0.1.0)"
+        required: true
+
+env:
+  IMAGE: docker.io/brevissh/brevis-sql-lake
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    permissions:
+      # write, because the last step of a release is the Release.
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: sql/lake/go.mod
+          cache: true
+
+      # THE LOGIN COMES FIRST, BEFORE ANYTHING PULLS. release-sql.yml says
+      # why: the anonymous pull limit is shared with every other runner.
+      - uses: docker/login-action@v4
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      # cgo and the Arrow build tag, as `Test & Lint` runs them. The S3 tests
+      # skip here; the image check below is the S3 run.
+      - name: Tests
+        env:
+          CGO_ENABLED: "1"
+        run: |
+          cd sql/lake
+          go test -race -tags duckdb_arrow -timeout 10m ./...
+
+      - name: The overview fits and names this version
+        run: ./.github/scripts/hub-overview-check.sh
+
+      # `go install .../cmd/brevis-sql-lake@version` refuses a module with a
+      # replace directive.
+      - name: A `go install` of this module would work
+        run: |
+          if grep -qE '^\s*replace ' sql/lake/go.mod; then
+            echo '::error::sql/lake/go.mod has a replace directive, and go install @version refuses one'
+            grep -nE '^\s*replace ' sql/lake/go.mod
+            exit 1
+          fi
+          echo "✅ no replace directive"
+
+      - name: Resolve the version
+        id: v
+        run: |
+          if [ -n "${{ inputs.version }}" ]; then
+            echo "version=${{ inputs.version }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "version=${GITHUB_REF_NAME#sql/lake/v}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check VERSION
+        run: |
+          file=$(cat sql/lake/VERSION)
+          if [ "$file" != "${{ steps.v.outputs.version }}" ]; then
+            echo "::error::sql/lake/VERSION=$file differs from the tag ${{ steps.v.outputs.version }}"
+            exit 1
+          fi
+
+      - name: Extract the changelog section
+        run: |
+          NUMBER="${{ steps.v.outputs.version }}"
+          awk -v want="## [$NUMBER]" '
+            index($0, want) == 1 { inside = 1; next }
+            inside && /^## \[/   { exit }
+            inside               { print }
+          ' sql/lake/CHANGELOG.md | sed -e 's/^---$//' > notes.md
+
+          if [ ! -s notes.md ]; then
+            echo "::error::sql/lake/CHANGELOG.md has no section for $NUMBER. Add one before tagging."
+            exit 1
+          fi
+          echo "✅ $(wc -l < notes.md) line(s) of notes for $NUMBER"
+
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+
+      # BUILT AND RUN BEFORE ANYTHING IS PUSHED. The image exists for the
+      # httpfs it carries, and a wrong directory, a file DuckDB does not
+      # accept or a missing libstdc++ all start fine and fail at the first
+      # read on S3. So a project is built on an S3 with it here, on the
+      # runner's own architecture (amd64): under emulation DuckDB refuses
+      # httpfs's signature, so the arm64 image is not run here -- it is
+      # cross-compiled by the same stage, and was checked natively when
+      # this workflow was written.
+      - name: brevis-sql-lake, amd64, for the check
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          target: sql-lake
+          platforms: linux/amd64
+          load: true
+          tags: brevis-sql-lake:check
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: The image builds a project on S3
+        run: ./.github/scripts/sql-lake-image-check.sh brevis-sql-lake:check
+
+      - name: brevis-sql-lake
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          target: sql-lake
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ env.IMAGE }}:${{ steps.v.outputs.version }},${{ env.IMAGE }}:latest
+          build-args: |
+            VERSION=${{ steps.v.outputs.version }}
+            SOURCE=${{ github.server_url }}/${{ github.repository }}
+            COMMIT=${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # THE PUBLISHED IMAGE, pulled: the pull is what proves the push landed.
+      - name: The published image runs
+        run: |
+          docker pull "${{ env.IMAGE }}:${{ steps.v.outputs.version }}"
+          got=$(docker inspect "${{ env.IMAGE }}:${{ steps.v.outputs.version }}" \
+            --format '{{index .Config.Labels "org.opencontainers.image.version"}}')
+          if [ "$got" != "${{ steps.v.outputs.version }}" ]; then
+            echo "::error::the published image is labelled $got"
+            exit 1
+          fi
+          docker run --rm "${{ env.IMAGE }}:${{ steps.v.outputs.version }}" \
+            compile --project /nope 2>&1 | grep -q "no such file" \
+            || { echo "::error::the image did not start"; exit 1; }
+          echo "✅ ${{ env.IMAGE }}:${{ steps.v.outputs.version }} runs"
+
+      - name: The Docker Hub overview
+        uses: peter-evans/dockerhub-description@v5
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+          repository: brevissh/brevis-sql-lake
+          readme-filepath: ./docs/SQL-LAKE-hub.md
+          short-description: "brevis-sql's models built as Iceberg tables on a lake, with an embedded DuckDB."
+
+      # ONLY ON A TAG; release-sql.yml says why.
+      - name: Create Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: brevis-sql-lake v${{ steps.v.outputs.version }}
+          body_path: notes.md
+          draft: false
+          prerelease: false
