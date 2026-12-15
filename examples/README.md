@@ -184,6 +184,20 @@ What crosses between the steps is a **path**, never the records — the context 
 capped at 4 KB. And the snapshot's `ingestion_id` is keyed on the run's date, so
 re-running a slot replaces its rows instead of writing a second truth.
 
+### [15-iceberg](15-iceberg/) — a lake on this machine, in Go alone
+
+```bash
+go run ./15-iceberg
+```
+
+An Iceberg table whose catalog is a SQLite file and whose warehouse is a
+directory: no server, no cloud, no cgo (`modernc.org/sqlite` is the driver).
+Six daily loads land six snapshots, each under its own `BatchKey`, and a replay
+of the last one lands nothing. A `Delete` removes rows by a filter,
+copy-on-write; `Plan` says what a reader would read, from the metadata alone;
+`Maintain` compacts the six small files into one. The same program serves a
+lake on S3 with a Postgres catalog by changing the `Catalog`.
+
 ## Operation
 
 ### [05-testing](05-testing/) — how to test code that uses the SDK
