@@ -19,7 +19,7 @@ docker run -p 8080:8080 \
 
 | tag | carries | pull |
 |---|---|---|
-| `0.37.1` | seven sinks (Iceberg included), S3 and GCS, Redis and memcached | 31.5 MB |
+| `0.37.1` | seven sinks (Iceberg included), S3 and GCS, Redis and memcached | 32.3 MB |
 | `0.37.1-slim` | `postgres`, `auto_table`, local `files` | **5.5 MB** |
 
 Sizes are the compressed amd64 image in MB, as `docker pull` counts them;
