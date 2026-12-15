@@ -177,8 +177,10 @@ services:
   #
   #     docker rm -f floci-gcp-bigquery-duck
   #
-  # It is also `:latest`, chosen by floci and not by us, which is a second
-  # reason the emulated layer must never be the only thing a claim rests on.
+  # floci would pick `floci/floci-duck:latest` for it, so the sibling is pinned
+  # here as well: `latest` became 1.0.0 on 2026-12-14 and refuses the MERGE
+  # the BigQuery driver's dedup runs. Even pinned, the emulated layer must
+  # never be the only thing a claim rests on.
   #
   # WHAT IT DOES NOT DO, and this belongs here rather than in a wiki: it is
   # not BigQuery. It runs load jobs, so the driver's writes are exercised, but
@@ -189,6 +191,8 @@ services:
     image: floci/floci-gcp:nightly-12072026
     ports:
       - "4588:4588"
+    environment:
+      FLOCI_GCP_SERVICES_BIGQUERY_DUCK_DEFAULT_IMAGE: floci/floci-duck:0.4.3
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
     # bash's /dev/tcp, because the image is a Quarkus native build and carries
