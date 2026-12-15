@@ -51,7 +51,7 @@ spec:
               # The gateway release this tree is (gateway/VERSION), the full
               # image: the slim one carries no Iceberg and has nothing to
               # maintain. Use YOUR gateway's image if you built one.
-              image: brevissh/brevis-gateway:0.37.1
+              image: brevissh/brevis-gateway:0.38.0
               args: ["maintain", "/etc/brevis/gateway.yaml"]
               envFrom:
                 - secretRef: {name: brevis-gateway-env}
