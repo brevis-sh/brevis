@@ -251,7 +251,13 @@ func (r *ReadRepo) catalogWriters(ctx context.Context, target *string) ([]Catalo
 		       ran.at,
 		       COALESCE(gap.secs, 0), COALESCE(gap.runs, 0)
 		FROM latest l
+		-- A step the published workflow no longer has keeps its history but not
+		-- the schedule: renamed or moved, it is late against nothing.
 		LEFT JOIN schedules s ON s.workflow_slug = l.workflow_slug
+		 AND NOT EXISTS (SELECT 1 FROM workflows w
+		                 WHERE w.slug = l.workflow_slug AND jsonb_typeof(w.definition->'Nodes') = 'array'
+		                   AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(w.definition->'Nodes') n
+		                                   WHERE n->>'ID' = l.node_id))
 		LEFT JOIN LATERAL (
 			SELECT percentile_cont(0.9) WITHIN GROUP (
 			         ORDER BY GREATEST(0, EXTRACT(EPOCH FROM x.loaded_at - COALESCE(ru.logical_date, ru.created_at)))

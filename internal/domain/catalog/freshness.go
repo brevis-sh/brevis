@@ -113,17 +113,39 @@ type Verdict struct {
 //
 // A step that ended well keeps the table on time even with no landing (see
 // Writer.Last), unless the silence outgrew what the table has shown before:
-// longer than quietFactor times its longest recent gap, and than quietFloor.
+// longer than quietFactor times its longest recent gap, than quietFactor times
+// its cron's longest gap, and than quietFloor.
 func Freshness(w Writer, now time.Time) Verdict {
 	v := bySlots(w, now)
 	if (v.Status != OnTime && v.Status != Late) || w.Landed.IsZero() || !w.Last.After(w.Landed) || w.Runs < learnedAfter {
 		return v
 	}
-	if now.Sub(w.Landed) <= max(quietFloor, quietFactor*w.MaxGap) {
+	if now.Sub(w.Landed) <= max(quietFloor, quietFactor*w.MaxGap, quietFactor*cronGap(w.Schedule, now)) {
 		return v
 	}
 	return Verdict{Status: Stale, Missed: w.Landed, Grace: v.Grace, NoData: true}
 }
+
+// cronGap is the longest stretch between two of the schedule's next ticks: a
+// table landing on "0 13 1-5 * *" goes ~27 days without a run, so its silence
+// is its own however close together its recent landings were.
+// shortcut: reads at most gapTicks ticks, so a cron with more ticks than that
+// before its long gap reads short; raise gapTicks if one appears.
+func cronGap(s *schedule.Schedule, now time.Time) time.Duration {
+	var gap time.Duration
+	tick := now
+	for range gapTicks {
+		next, err := s.Next(tick)
+		if err != nil {
+			break
+		}
+		gap = max(gap, next.Sub(tick))
+		tick = next
+	}
+	return gap
+}
+
+const gapTicks = 400
 
 func bySlots(w Writer, now time.Time) Verdict {
 	if w.Schedule == nil {

@@ -16,6 +16,13 @@ The engine's tag is `vX.Y.Z`, with no prefix; the SDK's carries `sdk/`.
 
 ---
 
+## [0.52.1] — 2026-12-15
+
+### Fixed: the catalog no longer flags a monthly table or a retired step
+
+- **A table quiet by its own cron is on time.** A run that lands nothing keeps a table on time only while its silence is under twice its longest recent gap (and 7 days); now also under twice its cron's longest gap between ticks. A writer on `0 13 1-5 * *` that walks its month in the first days was stale 7 days later, because its recent landings were close together; it now has ~54 days before a silence counts.
+- **A step the published workflow no longer has is unscheduled.** A renamed step, or one moved to another workflow, kept its old landings and the workflow's schedule, and was late or stale against slots it would never run. It keeps its history and leaves the attention list.
+
 ## [0.52.0] — 2026-12-14
 
 ### Added: an agent can manage API tokens

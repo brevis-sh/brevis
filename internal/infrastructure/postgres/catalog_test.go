@@ -2,6 +2,7 @@ package postgres_test
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 	"time"
 
@@ -10,6 +11,7 @@ import (
 	app "brevis.sh/brevis/internal/application/execution"
 	"brevis.sh/brevis/internal/domain/catalog"
 	dom "brevis.sh/brevis/internal/domain/run"
+	wf "brevis.sh/brevis/internal/domain/workflow"
 	"brevis.sh/brevis/internal/infrastructure/postgres"
 )
 
@@ -485,5 +487,46 @@ func TestStepConfigsAreEachStepsLatestConfiguration(t *testing.T) {
 	}
 	if c := got[postgres.StepKey{Workflow: "python_job", Node: "load", Target: orders}]; c != nil {
 		t.Errorf("a step that never described itself has a configuration: %+v", c)
+	}
+}
+
+// A step the published workflow no longer has -- renamed, or moved to another
+// workflow -- keeps its history but not the workflow's schedule, so it is
+// never late against slots it will not run.
+func TestAStepTheWorkflowNoLongerHasLosesTheSchedule(t *testing.T) {
+	pool := catalogDB(t)
+	ctx := context.Background()
+	const target = "bigquery://acme/bronze/vehicles"
+	base := time.Date(2026, 10, 7, 10, 0, 0, 0, time.UTC)
+
+	schedule(t, pool, "vehicles_sync", "0 * * * *", "UTC", true)
+	doc, err := json.Marshal(wf.Workflow{Slug: "vehicles_sync", Name: "vehicles_sync", Kind: wf.KindDAG,
+		Nodes: []wf.Node{{ID: "fetch_vehicle", Run: "true"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var project string
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO projects (id, slug, name) VALUES (gen_random_uuid(), 'it', 'it')
+		ON CONFLICT (slug) DO UPDATE SET name = EXCLUDED.name RETURNING id`).Scan(&project); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO workflows (id, project_id, slug, name, definition) VALUES (gen_random_uuid(), $1, $2, $2, $3)
+		ON CONFLICT (project_id, slug) DO UPDATE SET definition = EXCLUDED.definition`,
+		project, "vehicles_sync", doc); err != nil {
+		t.Fatal(err)
+	}
+	landAt(t, pool, "vehicles_sync", "fetch_vehicles", target, base, time.Minute, n(10))
+	landAt(t, pool, "vehicles_sync", "fetch_vehicle", target, base.Add(time.Hour), time.Minute, n(10))
+
+	entries, err := postgres.NewReadRepo(pool).Catalog(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, w := range entryFor(t, entries, target).Writers {
+		if want := w.Node == "fetch_vehicle"; w.HasSchedule != want {
+			t.Errorf("%s: HasSchedule = %v, want %v", w.Node, w.HasSchedule, want)
+		}
 	}
 }
