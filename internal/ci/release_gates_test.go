@@ -51,6 +51,13 @@ var publishers = map[string][]string{
 		"gateway-consumer-check.sh",
 		"cli-docs-check.sh",
 	},
+	// brevis-sql-lake's image. Not cli-docs-check.sh: that reads the engine's,
+	// the SDK CLI's and brevis-sql's subcommands, and this image ships none of
+	// them. Its own gate is a project built on S3 with the image, before push.
+	"release-sql-lake.yml": {
+		"hub-overview-check.sh",
+		"sql-lake-image-check.sh",
+	},
 	"publish-sdk.yml": {
 		"pruning-check.sh",
 		"consumer-check.sh",
