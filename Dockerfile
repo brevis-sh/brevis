@@ -193,6 +193,81 @@ EXPOSE 8080 9090
 ENTRYPOINT ["brevis-sql-api"]
 CMD ["serve", "--config", "/etc/brevis/api.yaml", "--connections", "/etc/brevis/brevis.yaml"]
 
+# brevis-sql-lake: brevis-sql on an Iceberg lake. ITS OWN BUILD STAGE, because
+# it is the one binary here that needs cgo -- DuckDB is C++ -- and the stage
+# above builds everything else with CGO_ENABLED=0 and no C compiler.
+#
+# Still on $BUILDPLATFORM, for the reason the stage above gives: the arm64
+# image is cross-compiled with Debian's aarch64 toolchain, not built under
+# QEMU. duckdb-go links a prebuilt libduckdb per platform, so only the cgo
+# glue and the link need the target's compiler.
+FROM --platform=$BUILDPLATFORM golang:1.27-bookworm AS build-lake
+ARG TARGETARCH
+ARG BUILDARCH
+WORKDIR /src/sql/lake
+
+# The target's C and C++ toolchain, written to /cc.env for the build below:
+# the native one when the builder already is the target, a cross one if not.
+RUN set -eu; \
+    case "$TARGETARCH" in \
+      amd64) triple=x86_64-linux-gnu; pkg=x86-64-linux-gnu ;; \
+      arm64) triple=aarch64-linux-gnu; pkg=aarch64-linux-gnu ;; \
+      *) echo "brevis-sql-lake is not built for $TARGETARCH"; exit 1 ;; \
+    esac; \
+    if [ "$TARGETARCH" = "$BUILDARCH" ]; then pkgs="g++"; cc=gcc; cxx=g++; \
+    else pkgs="gcc-$pkg g++-$pkg"; cc="$triple-gcc"; cxx="$triple-g++"; fi; \
+    apt-get update -qq && apt-get install -y -qq --no-install-recommends $pkgs >/dev/null \
+    && rm -rf /var/lib/apt/lists/*; \
+    printf 'export CC=%s CXX=%s\n' "$cc" "$cxx" > /cc.env
+
+# httpfs, the one DuckDB extension the image carries, so it reads S3 without
+# downloading anything at run time. Pinned by sha256 per platform; DuckDB
+# also checks the extension's signature when it loads it. The directory
+# names DuckDB v2.0.1, the one duckdb-go v2.20001.0 embeds: sdk/duck's tests
+# fail when an upgrade changes it, and this line moves with them.
+RUN set -eu; \
+    case "$TARGETARCH" in \
+      amd64) plat=linux_amd64; sum=c88a9686336b93d2cde3ef574ad7101f1c7be5396a2af8a6eb53c9cad1db2dc2 ;; \
+      arm64) plat=linux_arm64; sum=8ec5abca653685519743ebb6bc480b693b14860c49bf1bca9603108ae837aadd ;; \
+    esac; \
+    dir=/out/extensions/v2.0.1/$plat; mkdir -p "$dir"; \
+    curl -fsSL -o /tmp/httpfs.gz "https://extensions.duckdb.org/v2.0.1/$plat/httpfs.duckdb_extension.gz"; \
+    echo "$sum  /tmp/httpfs.gz" | sha256sum -c -; \
+    gunzip -c /tmp/httpfs.gz > "$dir/httpfs.duckdb_extension"; rm /tmp/httpfs.gz
+
+# The module pins its graph and has no replace, so no -mod=mod here.
+COPY sql/lake/go.mod sql/lake/go.sum ./
+RUN --mount=type=cache,target=/go/pkg/mod go mod download
+COPY sql/lake/ ./
+
+# -tags duckdb_arrow: duckdb-go compiles its Arrow API only with it, and
+# sdk/duck needs that API.
+RUN --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=cache,target=/root/.cache/go-build \
+    . /cc.env && CGO_ENABLED=1 GOOS=linux GOARCH=${TARGETARCH} \
+      go build -trimpath -tags duckdb_arrow -ldflags="-s -w" \
+      -o /out/brevis-sql-lake ./cmd/brevis-sql-lake
+
+# distroless/cc, not static: the binary is linked against glibc and
+# libstdc++, and this is the distroless image that carries them. Still no
+# shell and a non-root user. A project's brevis.yaml points DuckDB at the
+# extensions with `extensions: /opt/duckdb/extensions`.
+FROM gcr.io/distroless/cc-debian12:nonroot AS sql-lake
+ARG VERSION=dev
+ARG COMMIT=""
+ARG SOURCE=https://github.com/brevis-sh/brevis
+LABEL org.opencontainers.image.title="brevis-sql-lake" \
+      org.opencontainers.image.description="brevis-sql's models built as Iceberg tables on a lake, through an embedded DuckDB" \
+      org.opencontainers.image.source="${SOURCE}" \
+      org.opencontainers.image.version="${VERSION}" \
+      org.opencontainers.image.revision="${COMMIT}" \
+      org.opencontainers.image.licenses="MIT"
+COPY --from=build-lake /out/brevis-sql-lake /usr/local/bin/brevis-sql-lake
+COPY --from=build-lake /out/extensions /opt/duckdb/extensions
+USER nonroot:nonroot
+ENTRYPOINT ["brevis-sql-lake"]
+CMD ["compile"]
+
 # `worker` runs the workflows' `run:` steps — and that REQUIRES a shell. Running
 # the scheduler on the distroless image would leave every run failing with "no
 # such file or directory", which is the worst kind of error: correct and
