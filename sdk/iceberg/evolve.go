@@ -39,10 +39,12 @@ type evolution struct {
 func (t Table) evolveWanted(filter ice.BooleanExpression, how []OverwriteOption) (bool, error) {
 	evolve := false
 	for _, h := range how {
-		if h != EvolveSchema {
+		switch h {
+		case EvolveSchema:
+			evolve = true
+		default:
 			return false, fmt.Errorf("iceberg: Overwrite on %s: unknown option %q", t.Describe(), string(h))
 		}
-		evolve = true
 	}
 	if _, whole := filter.(ice.AlwaysTrue); evolve && filter != nil && !whole {
 		return false, fmt.Errorf("iceberg: Overwrite on %s: EvolveSchema needs an overwrite of the whole table, a nil filter; "+
