@@ -120,7 +120,7 @@ func TestAnOverwriteReappliesOnAMovedTableWithoutRewritingItsFiles(t *testing.T)
 	}
 	filter := ice.IsIn(ice.Reference("event_id"), ids(0, 1000)...)
 	res := &sdk.LoadResult{}
-	if err := tbl.overwrite(ctx, cat, stale, staged, filter, sdk.WriteOptions{BatchKey: "moved"}, res); err != nil {
+	if err := tbl.overwrite(ctx, cat, stale, staged, filter, nil, sdk.WriteOptions{BatchKey: "moved"}, res); err != nil {
 		t.Fatal(err)
 	}
 	if _, records := planned(t, tbl); records != 10000+2-1000-1+5 {

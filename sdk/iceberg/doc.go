@@ -15,7 +15,8 @@
 //     the SDK already carries, recorded in the snapshot's summary. Delete
 //     removes rows by a filter and Overwrite replaces them with Arrow rows,
 //     copy-on-write, under the same key: no operation here writes a delete
-//     file, and created tables say so. An overwrite never alters the table.
+//     file, and created tables say so. An overwrite alters the table only
+//     when told to: EvolveSchema, on an overwrite of the whole table.
 //   - no type inference. CreateTable needs a Schema, as every SQL destination
 //     in this SDK does, and the nine SDK column types map to Iceberg types by
 //     a fixed table.
