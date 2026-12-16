@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync/atomic"
 
@@ -32,16 +33,23 @@ import (
 // alters a table. When into does not exist, it is created from the query's
 // own types if CreateTable says so.
 //
+// how goes to Overwrite. With iceberg.EvolveSchema the QUERY decides the
+// types instead, as when the table is created: nothing is CAST, and the
+// table becomes the query's columns in the same commit, for a rebuilt model
+// whose query changed.
+//
 // query is one SELECT, without a trailing semicolon: Land wraps it.
-func (s *Session) Land(ctx context.Context, query string, into iceberg.Table, filter ice.BooleanExpression, opt sdk.WriteOptions) (*sdk.LoadResult, error) {
+func (s *Session) Land(ctx context.Context, query string, into iceberg.Table, filter ice.BooleanExpression, opt sdk.WriteOptions, how ...iceberg.OverwriteOption) (*sdk.LoadResult, error) {
 	var target *ice.Schema
-	switch plan, err := into.Plan(ctx); {
-	case err == nil:
-		target = plan.Schema
-	case errors.Is(err, catalog.ErrNoSuchTable):
-		// Overwrite creates it from the rows' schema, or refuses.
-	default:
-		return nil, fmt.Errorf("duck: Land in %s: %w", into.Describe(), err)
+	if !slices.Contains(how, iceberg.EvolveSchema) {
+		switch plan, err := into.Plan(ctx); {
+		case err == nil:
+			target = plan.Schema
+		case errors.Is(err, catalog.ErrNoSuchTable):
+			// Overwrite creates it from the rows' schema, or refuses.
+		default:
+			return nil, fmt.Errorf("duck: Land in %s: %w", into.Describe(), err)
+		}
 	}
 
 	if target != nil {
@@ -58,7 +66,7 @@ func (s *Session) Land(ctx context.Context, query string, into iceberg.Table, fi
 
 	rows := ownRows(rdr, target)
 	defer rows.Release()
-	return into.Overwrite(ctx, rows, filter, opt)
+	return into.Overwrite(ctx, rows, filter, opt, how...)
 }
 
 // inTypesOf wraps query so that each column the table has comes out CAST to

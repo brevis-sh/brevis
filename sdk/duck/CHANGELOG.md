@@ -12,6 +12,19 @@ the versions follow [SemVer](https://semver.org/).
 
 ---
 
+## [Unreleased]
+
+### Added: `Land` evolves the table when told to
+
+`s.Land(ctx, query, into, nil, opt, iceberg.EvolveSchema)` lets the query
+decide the table's columns and their types, as on the table's first run:
+nothing is CAST to the table's current types, and `Overwrite` makes the
+table the query's columns in the same commit, keeping every earlier
+snapshot's schema. It is what a rebuilt model whose query changed needs.
+Without the option, `Land` casts to the table's types and refuses other
+columns by name, as before. The new parameter is variadic and goes to
+`Overwrite` as it is, so a filter with `EvolveSchema` is refused there.
+
 ## [0.1.0] - 2026-12-15
 
 ### Added: sources on S3
