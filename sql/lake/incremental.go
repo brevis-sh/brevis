@@ -11,6 +11,7 @@ import (
 	"github.com/apache/arrow-go/v18/arrow/array"
 	ice "github.com/apache/iceberg-go"
 	"github.com/apache/iceberg-go/catalog"
+	"github.com/apache/iceberg-go/table"
 
 	"brevis.sh/brevis/sdk/duck"
 	"brevis.sh/brevis/sdk/iceberg"
@@ -45,6 +46,58 @@ func (c Connection) exists(ctx context.Context, t iceberg.Table) (bool, error) {
 		return false, nil
 	}
 	return ok, err
+}
+
+// sameColumns refuses an incremental build whose rows no longer have the
+// table's columns: one added, dropped or of another type.
+//
+// AN INCREMENTAL BUILD ONLY ADDS ROWS, as dbt's `on_schema_change: fail`:
+// evolving the table under the rows it already holds would leave them NULL
+// in a new column, or cast them, and Land would quietly cast the new rows to
+// the old types. A rebuild, `--full-refresh`, is what changes the columns.
+// The rows' types are read the way the table was created from them, so an
+// unchanged model always matches.
+func sameColumns(ctx context.Context, c Connection, s *duck.Session, t iceberg.Table) error {
+	rdr, err := s.Query(ctx, "SELECT * FROM "+arrivedTable+" LIMIT 0")
+	if err != nil {
+		return err
+	}
+	as := rdr.Schema()
+	rdr.Release()
+	got, err := table.ArrowSchemaToIcebergWithFreshIDs(as, true)
+	if err != nil {
+		return fmt.Errorf("reading the rows' columns: %w", err)
+	}
+	cat, err := c.Catalog.Open(ctx)
+	if err != nil {
+		return err
+	}
+	tbl, err := cat.LoadTable(ctx, catalog.ToIdentifier(t.Namespace, t.Name))
+	if err != nil {
+		return err
+	}
+	have := tbl.Schema()
+
+	var changed []string
+	for _, f := range have.Fields() {
+		if _, ok := got.FindFieldByName(f.Name); !ok {
+			changed = append(changed, "drops "+f.Name)
+		}
+	}
+	for _, f := range got.Fields() {
+		old, ok := have.FindFieldByName(f.Name)
+		switch {
+		case !ok:
+			changed = append(changed, "adds "+f.Name)
+		case !old.Type.Equals(f.Type):
+			changed = append(changed, fmt.Sprintf("turns %s from %s into %s", f.Name, old.Type, f.Type))
+		}
+	}
+	if len(changed) > 0 {
+		return fmt.Errorf("its columns changed since the table was built (it %s), and an incremental build only adds rows. "+
+			"Run it with --full-refresh to rebuild the table with the new columns", strings.Join(changed, ", "))
+	}
+	return nil
 }
 
 // keysFilter is the Iceberg filter matching the rows whose keys arrived:

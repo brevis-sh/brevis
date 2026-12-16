@@ -15,6 +15,23 @@ the versions follow [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed: a model whose query changed is rebuilt as it now is
+
+A build of the whole table, a `table` model or an incremental one's first
+build or `--full-refresh`, lands with `iceberg.EvolveSchema`: a column the
+query dropped is dropped, a new one is added, one whose type changed takes
+the query's type, in the same commit as the rows; every earlier snapshot
+keeps its columns. Before, such a build was refused naming the column.
+
+An incremental build that only adds rows refuses instead, as dbt's
+`on_schema_change: fail`, and names what changed (`drops sku`, `turns qty
+from int into string`, `adds batch`): evolving under the rows the table holds
+would leave them NULL or cast them, and the new rows used to be cast to the
+old types without a word. `--full-refresh` rebuilds it. A retyped column
+moves to the end of the table.
+
+It requires `sdk/duck` 0.2.0, whose `Land` takes the option.
+
 ## [0.1.0] - 2026-12-15
 
 ### Added

@@ -195,3 +195,38 @@ func TestWhatTheLakeDoesNotBuildIsRefusedByName(t *testing.T) {
 		}
 	}
 }
+
+// columnsOf is the table's columns, in order.
+func columnsOf(t *testing.T, c Connection, ns, name string) []string {
+	t.Helper()
+	tbl, err := c.Catalog.Conn.LoadTable(t.Context(), catalog.ToIdentifier(ns, name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cols []string
+	for _, f := range tbl.Schema().Fields() {
+		cols = append(cols, f.Name)
+	}
+	return cols
+}
+
+// A MODEL WHOSE QUERY CHANGED IS REBUILT AS IT NOW IS: a column dropped, one
+// retyped and one added, in one build, with the query's own types.
+func TestATableModelWhoseQueryChangedIsRebuiltAsItNowIs(t *testing.T) {
+	c := lakeOf(t, 700)
+	if _, err := Build(t.Context(), c, projectOf(t, map[string]string{"silver.by_sku": bySku}), []string{"silver.by_sku"}, Options{}); err != nil {
+		t.Fatal(err)
+	}
+	changed := "/* brevis\nmaterialized: table\n*/\n" +
+		"SELECT sku, sum(quantity)::VARCHAR AS quantity, count(*) AS orders FROM bronze.orders GROUP BY sku\n"
+	if _, err := Build(t.Context(), c, projectOf(t, map[string]string{"silver.by_sku": changed}), []string{"silver.by_sku"}, Options{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := columnsOf(t, c, "silver", "by_sku"); !slices.Equal(got, []string{"sku", "quantity", "orders"}) {
+		t.Errorf("columns %v; want [sku quantity orders]", got)
+	}
+	got := read(t, c, "SELECT typeof(quantity), typeof(orders), sum(orders)::BIGINT FROM silver.by_sku GROUP BY ALL", "silver.by_sku")
+	if !slices.Equal(got, []string{"VARCHAR", "BIGINT", "700"}) {
+		t.Errorf("read back %v; want [VARCHAR BIGINT 700]", got)
+	}
+}
