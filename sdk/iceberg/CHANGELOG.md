@@ -15,7 +15,7 @@ the versions follow [SemVer](https://semver.org/).
 
 ---
 
-## [Unreleased]
+## [0.6.0] - 2026-12-16
 
 ### Added: `Overwrite` evolves the schema when told to
 
