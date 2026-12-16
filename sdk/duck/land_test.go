@@ -120,6 +120,38 @@ func TestColumnsThatAreNotTheTablesAreRefusedByName(t *testing.T) {
 	}
 }
 
+// WITH EVOLVESCHEMA THE QUERY DECIDES THE COLUMNS AND THEIR TYPES: a
+// rebuilt model whose query changed. quantity, a decimal before, comes back
+// as the text the query now makes of it, not CAST back; orders is added.
+// Without the option the same query is refused.
+func TestEvolveSchemaLandsTheQuerysOwnColumns(t *testing.T) {
+	l := newLake(t)
+	src := l.create("orders", orders)
+	l.add("orders", 0, 700)
+	s := open(t, Source{Name: "bronze.orders", Table: src})
+	into := iceberg.Table{Catalog: l.cat, Namespace: "bronze", Name: "by_sku", CreateTable: yes()}
+	if _, err := s.Land(t.Context(), "SELECT sku, sum(quantity) AS quantity FROM bronze.orders GROUP BY sku", into, nil, sdk.WriteOptions{}); err != nil {
+		t.Fatal(err)
+	}
+
+	const changed = "SELECT sku, sum(quantity)::VARCHAR AS quantity, count(*) AS orders FROM bronze.orders GROUP BY sku"
+	if _, err := s.Land(t.Context(), changed, into, nil, sdk.WriteOptions{}); err == nil || !strings.Contains(err.Error(), "orders") {
+		t.Errorf("a changed query without EvolveSchema: %v; want a refusal naming orders", err)
+	}
+	if _, err := s.Land(t.Context(), changed, into, nil, sdk.WriteOptions{}, iceberg.EvolveSchema); err != nil {
+		t.Fatal(err)
+	}
+
+	r := open(t, Source{Name: "bronze.by_sku", Table: into})
+	if got := columnTypes(t, r, "SELECT sku, quantity, orders FROM bronze.by_sku"); !slices.Equal(got, []string{"utf8", "utf8", "int64"}) {
+		t.Errorf("the table reads back as %v, want utf8, utf8 and int64", got)
+	}
+	// quantity is k % 100 for k < 700, so each of the 7 skus sums to 4950.
+	if got := first(t, r, "SELECT count(*), min(quantity), sum(orders)::BIGINT FROM bronze.by_sku"); !slices.Equal(got, []string{"7", "4950", "700"}) {
+		t.Errorf("count, quantity and orders %v, want 7 skus, 4950 and 700", got)
+	}
+}
+
 // A TIMESTAMPTZ LANDS AS THE SAME INSTANT, with the process in
 // America/Sao_Paulo (TestMain): iceberg-go refuses any zone but UTC.
 func TestATimestamptzLandsAsTheSameInstant(t *testing.T) {
