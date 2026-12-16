@@ -15,6 +15,26 @@ the versions follow [SemVer](https://semver.org/).
 
 ---
 
+## [Unreleased]
+
+### Added: `Overwrite` evolves the schema when told to
+
+`t.Overwrite(ctx, rows, nil, opt, iceberg.EvolveSchema)` makes the table's
+columns the rows', in the same commit as the rows: a rebuilt model whose
+query changed. A column the rows lack is dropped; a new one is added,
+nullable, after the table's columns; one whose type changed is dropped and
+added again with the new type; a required column the rows may leave NULL
+becomes nullable. A column that stayed keeps its field id, and every earlier
+snapshot keeps its schema, so `Plan` at one of them reads the columns it had.
+
+It takes an overwrite of the whole table only: the rows a filter keeps were
+written for the old columns, so a filter with `EvolveSchema` is refused. A
+commit that finds the schema moved under it, so that the written files would
+carry the wrong field ids, fails instead of retrying. Without the option an
+overwrite refuses other columns as before, and an option the module does not
+know is refused, not ignored. The new parameter is variadic, so existing
+calls compile unchanged.
+
 ## [0.5.0] - 2026-12-15
 
 ### Added: `iceberg.Table` takes `Target.BatchKey`
