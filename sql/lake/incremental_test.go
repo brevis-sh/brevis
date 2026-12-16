@@ -180,3 +180,31 @@ func TestAKeyOfAnotherTypeIsRefusedByName(t *testing.T) {
 		t.Error("the refused build wrote")
 	}
 }
+
+// AN INCREMENTAL MODEL WHOSE COLUMNS CHANGED ASKS FOR A REBUILD: it writes
+// nothing and names what changed; --full-refresh rebuilds it as it now is,
+// a retyped column moving to the end.
+func TestAnIncrementalModelWhoseColumnsChangedAsksForAFullRefresh(t *testing.T) {
+	c := lakeOf(t, 1)
+	source(t, c, "(1, 'a', 10, 1)")
+	build(t, c, map[string]string{"silver.events": incremental("id", "")}, Options{})
+	changed := "/* brevis\nmaterialized: incremental\nunique_key: [id]\nwatermark: updated_at\n*/\n" +
+		"SELECT id, qty::VARCHAR AS qty, updated_at, 1 AS batch FROM bronze.events\n"
+	source(t, c, "(1, 'a', 10, 1), (2, 'b', 20, 2)")
+	p := projectOf(t, map[string]string{"silver.events": changed})
+	_, err := Build(t.Context(), c, p, []string{"silver.events"}, Options{})
+	for _, want := range []string{"drops sku", "turns qty from int into string", "adds batch", "--full-refresh"} {
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%v; want it to say %q", err, want)
+		}
+	}
+	if got := rows(t, c, "silver.events"); got != "1:a:10" {
+		t.Errorf("the refused build wrote: %s", got)
+	}
+	if _, err := Build(t.Context(), c, p, []string{"silver.events"}, Options{FullRefresh: true}); err != nil {
+		t.Fatal(err)
+	}
+	if got := columnsOf(t, c, "silver", "events"); !slices.Equal(got, []string{"id", "updated_at", "qty", "batch"}) {
+		t.Errorf("after --full-refresh: columns %v", got)
+	}
+}

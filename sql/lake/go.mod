@@ -11,8 +11,8 @@ go 1.27.0
 
 require (
 	brevis.sh/brevis/sdk v0.90.0
-	brevis.sh/brevis/sdk/duck v0.1.0
-	brevis.sh/brevis/sdk/iceberg v0.5.0
+	brevis.sh/brevis/sdk/duck v0.2.0
+	brevis.sh/brevis/sdk/iceberg v0.6.0
 	brevis.sh/brevis/sql v0.11.0
 	github.com/apache/arrow-go/v18 v18.9.0
 	github.com/apache/iceberg-go v0.8.0

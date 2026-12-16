@@ -128,13 +128,23 @@ func buildOne(ctx context.Context, c Connection, p *project.Project, m model.Mod
 		if err := s.Exec(ctx, "CREATE TEMP TABLE "+arrivedTable+" AS\n"+arrived(m)); err != nil {
 			return Built{}, err
 		}
+		if err := sameColumns(ctx, c, s, target); err != nil {
+			return Built{}, err
+		}
 		if filter, err = keysFilter(ctx, s, m.UniqueKey); err != nil {
 			return Built{}, err
 		}
 		query = "SELECT * FROM " + arrivedTable
 	}
 	if !add || filter != nil {
-		res, err := s.Land(ctx, query, target, filter, sdk.WriteOptions{BatchKey: batchKey(m.Ref())})
+		// A BUILD OF THE WHOLE TABLE TAKES THE QUERY'S COLUMNS: a model whose
+		// query changed is rebuilt as it now is, in the same commit as its
+		// rows, and the earlier snapshots keep the columns they had.
+		var how []iceberg.OverwriteOption
+		if !add {
+			how = append(how, iceberg.EvolveSchema)
+		}
+		res, err := s.Land(ctx, query, target, filter, sdk.WriteOptions{BatchKey: batchKey(m.Ref())}, how...)
 		if err != nil {
 			return Built{}, err
 		}

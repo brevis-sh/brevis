@@ -85,8 +85,10 @@ same run lands nothing twice.
 ## What it does not do yet
 
 - **GCS** is refused; S3 and a local volume are read.
-- A model whose columns changed is refused, naming the columns that
-  differ; evolving the table's schema is next.
+- An **incremental** model whose columns changed is not evolved: it is
+  refused, naming what changed, and `--full-refresh` rebuilds it. A `table`
+  model takes its query's new columns on its next build, and the earlier
+  snapshots keep theirs.
 
 ## The image
 

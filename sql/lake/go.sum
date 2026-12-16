@@ -1,9 +1,9 @@
 brevis.sh/brevis/sdk v0.90.0 h1:fdA6C2/ONhSQp8UOi9VwS1wNriRv5idbcY1F/U/UW88=
 brevis.sh/brevis/sdk v0.90.0/go.mod h1:1d8eCrNUuVllwqeMVtMJTRjjTWj5TD1HsYmJOAoDEnk=
-brevis.sh/brevis/sdk/duck v0.1.0 h1:diVPuZXQTXtyN5G81fRNoZqmjwbtANvoibEVF3OySyY=
-brevis.sh/brevis/sdk/duck v0.1.0/go.mod h1:4WOaqowtKYnReY0pwwmXNuFqPsQwCgSMDAZlUxZqsxI=
-brevis.sh/brevis/sdk/iceberg v0.5.0 h1:ddwPVba5etG8k196bkA2uotBiDINkF6wA7V9TZOhfXY=
-brevis.sh/brevis/sdk/iceberg v0.5.0/go.mod h1:Y5jKdid27jQYpPmOp8ExSRk2zgOUFg3uSZYs0UnsRQk=
+brevis.sh/brevis/sdk/duck v0.2.0 h1:BmN4gH2UE46I/UBw9zsOeB5Q5q/2pRw/KlsJdWUPZLo=
+brevis.sh/brevis/sdk/duck v0.2.0/go.mod h1:AGrct2vxZee7f5avH4hLod9tSnmqamcKOJd6Dtm5y0M=
+brevis.sh/brevis/sdk/iceberg v0.6.0 h1:3qDQc1ChqJR05gWALmbulF7fP61FYm3+EO/ubDwmFCk=
+brevis.sh/brevis/sdk/iceberg v0.6.0/go.mod h1:Y5jKdid27jQYpPmOp8ExSRk2zgOUFg3uSZYs0UnsRQk=
 brevis.sh/brevis/sql v0.11.0 h1:pfzpJnQUTljX1xyDlPT1YmaS20o3jPf9n3eriW3yxis=
 brevis.sh/brevis/sql v0.11.0/go.mod h1:ojXKHS+4jl9MVTPGQsNlpahmCf6sXwLhYq7/bjB/ghs=
 cel.dev/expr v0.25.3 h1:A2jO8jwOugrrovveCWfj0KEZOfqiLgAcwjpHPhzIGw0=
