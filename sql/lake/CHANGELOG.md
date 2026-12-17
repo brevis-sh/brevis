@@ -15,6 +15,8 @@ the versions follow [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-16
+
 ### Changed: a model whose query changed is rebuilt as it now is
 
 A build of the whole table, a `table` model or an incremental one's first

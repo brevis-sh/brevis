@@ -16,7 +16,7 @@ docker run --rm \
   -v ./my-project:/project:ro \
   -e LAKE_DSN=postgres://user:pass@host:5432/catalog \
   -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e AWS_REGION \
-  brevissh/brevis-sql-lake:0.1.0 \
+  brevissh/brevis-sql-lake:0.2.0 \
   build --project /project --connection lake
 ```
 
@@ -24,7 +24,7 @@ docker run --rm \
 
 | tag | what it is |
 |---|---|
-| `0.1.0` | this release, linux/amd64 and linux/arm64 |
+| `0.2.0` | this release, linux/amd64 and linux/arm64 |
 | `latest` | the newest release; pin a version in production |
 
 ## Four commands
