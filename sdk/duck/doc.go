@@ -57,6 +57,10 @@
 // shared profile (an IAM user's, or one that assumes a role), a web identity
 // (IRSA), the container's or the instance's role. Go resolves it and hands
 // DuckDB what it got, a temporary credential with its session token, so the
-// aws extension is not needed. GCS is refused: DuckDB signs GCS with an HMAC key, and Catalog.IO
-// carries a service account.
+// aws extension is not needed.
+//
+// GCS is read with an HMAC key in Options.GCSKeyID and Options.GCSSecret:
+// DuckDB's httpfs signs GCS with one, and the service account in Catalog.IO
+// is iceberg-go's, which DuckDB cannot use. The metadata is still read with
+// that service account, the data files with the key.
 package duck

@@ -162,3 +162,55 @@ func TestAKeyInADuckDBErrorIsHidden(t *testing.T) {
 		t.Errorf("redacted: %v", err)
 	}
 }
+
+// GCS IS READ WITH THE HMAC KEY IN OPTIONS, one secret for every bucket; a
+// source on GCS without it, or with half of it, is refused by name.
+func TestGCSIsReadWithTheHMACKeyInOptions(t *testing.T) {
+	st, hidden, err := gcsSecret(Options{GCSKeyID: "GOOG1E", GCSSecret: "it's secret"}, "orders")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"TYPE gcs", "KEY_ID 'GOOG1E'", "SECRET 'it''s secret'"} {
+		if !strings.Contains(st, want) {
+			t.Errorf("%s: no %s", st, want)
+		}
+	}
+	if !slices.Equal(hidden, []string{"GOOG1E", "it's secret"}) {
+		t.Errorf("hidden %q; want the key and its secret", hidden)
+	}
+
+	_, _, err = gcsSecret(Options{}, "orders")
+	if err == nil || !strings.Contains(err.Error(), `"orders"`) || !strings.Contains(err.Error(), "Options.GCSKeyID") {
+		t.Errorf("no key: %v; want a refusal naming the source and Options.GCSKeyID", err)
+	}
+	_, err = Open(t.Context(), Options{GCSKeyID: "GOOG1E"})
+	if err == nil || !strings.Contains(err.Error(), "Options.GCSSecret") {
+		t.Errorf("half a key: %v; want a refusal naming Options.GCSSecret", err)
+	}
+}
+
+// DuckDB TAKES THE GCS SECRET as it is written, once httpfs is loaded. Needs
+// httpfs, as the integration tests do; without it, it skips.
+func TestDuckDBTakesTheGCSSecret(t *testing.T) {
+	extensions := os.Getenv("BREVIS_DUCK_TEST_EXTENSIONS")
+	if extensions == "" {
+		t.Skip("BREVIS_DUCK_TEST_EXTENSIONS is not set; see the comment at the top of integration_test.go")
+	}
+	s, err := Open(t.Context(), Options{ExtensionDirectory: extensions})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	st, _, err := gcsSecret(Options{GCSKeyID: "GOOG1E", GCSSecret: "secret"}, "orders")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, statement := range []string{"LOAD httpfs", st} {
+		if err := s.Exec(t.Context(), statement); err != nil {
+			t.Fatalf("%s: %v", statement, err)
+		}
+	}
+	if got := first(t, s, "SELECT type FROM duckdb_secrets() WHERE name = 'gcs'"); !slices.Equal(got, []string{"gcs"}) {
+		t.Errorf("the gcs secret: %v", got)
+	}
+}
