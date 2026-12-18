@@ -4,6 +4,7 @@
 //	brevis-sql-lake graph   --project .
 //	brevis-sql-lake build   --project . --connection lake
 //	brevis-sql-lake test    --project . --connection lake
+//	brevis-sql-lake maintain --project . --connection lake
 //
 // The same models/ as brevis-sql, the same headers; the connection is a
 // `dialect: lake` entry of the project's brevis.yaml. Its own binary because
@@ -48,13 +49,14 @@ func run(args []string, out io.Writer) error {
 	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
 	root := fs.String("project", ".", "the directory holding models/ and brevis.yaml")
 	sel := fs.String("select", "", "one model, or `model+` for it and everything downstream")
-	conn := fs.String("connection", "", "the `dialect: lake` connection in brevis.yaml (build, test)")
+	conn := fs.String("connection", "", "the `dialect: lake` connection in brevis.yaml (build, test, maintain)")
 	full := fs.Bool("full-refresh", false, "rebuild every incremental model from scratch (build)")
+	dryRun := fs.Bool("dry-run", false, "say what maintain would do, and change nothing (maintain)")
 	if err := fs.Parse(rest); err != nil {
 		return err
 	}
 	switch cmd {
-	case "compile", "graph", "build", "test":
+	case "compile", "graph", "build", "test", "maintain":
 	default:
 		usage(os.Stderr)
 		return fmt.Errorf("%q is not a command", cmd)
@@ -100,6 +102,14 @@ func run(args []string, out io.Writer) error {
 	}
 	if cmd == "test" {
 		return runTests(out, c, p, order)
+	}
+	if cmd == "maintain" {
+		done, err := lake.Maintain(context.Background(), c, p, order, *dryRun)
+		// REPORTED EVEN WHEN ONE FAILED: the others were maintained.
+		for _, m := range done {
+			_, _ = fmt.Fprintf(out, "  %-34s %s: %s\n", m.Ref, m.Target, m.Report)
+		}
+		return err
 	}
 	res, err := lake.Build(context.Background(), c, p, order, lake.Options{FullRefresh: *full})
 	// REPORTED EVEN WHEN IT FAILED: the models before the failure did land.
@@ -185,11 +195,13 @@ commands:
   graph     print the order with each model's models and sources
   build     build the models on the lake
   test      run every model's tests; each one is a SELECT that must find nothing
+  maintain  compact the models' tables and expire their old snapshots and files
 
 flags:
   --project DIR      the directory holding models/ and brevis.yaml (default .)
   --select MODEL     one model, or MODEL+ for it and everything downstream
-  --connection NAME  the dialect: lake connection in brevis.yaml   (build, test)
+  --connection NAME  the dialect: lake connection in brevis.yaml   (build, test, maintain)
   --full-refresh     rebuild every incremental model from scratch   (build)
+  --dry-run          say what would be done, and change nothing     (maintain)
 `)
 }

@@ -15,6 +15,18 @@ the versions follow [SemVer](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `brevis-sql-lake maintain`: the upkeep of the tables the models build,
+  which the gateway's `maintain` never reached. Every `table` build left a
+  snapshot and the files it replaced for good. It runs sdk/iceberg's
+  DefaultMaintenance, the gateway's: compaction, the manifest rewrite,
+  expiry past 7 days beyond the last 10 snapshots, orphans past 3 days.
+  `--dry-run` reports and changes nothing; a model not built yet is passed
+  over; a table that fails does not stop the others, and the exit names it.
+- The connection's `maintain:` block (`expire_older_than`, `retain_last`,
+  `orphans_older_than`) changes those defaults.
+
 ## [0.2.0] - 2026-12-16
 
 ### Changed: a model whose query changed is rebuilt as it now is

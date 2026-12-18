@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"time"
 
 	"gopkg.in/yaml.v3"
 
@@ -15,6 +16,11 @@ import (
 type Connection struct {
 	Catalog    iceberg.Catalog
 	Extensions string
+
+	// Maintenance is what `brevis-sql-lake maintain` does to each model's
+	// table: sdk/iceberg's DefaultMaintenance, the gateway's, with what the
+	// entry's `maintain:` block changes.
+	Maintenance iceberg.Maintenance
 }
 
 // declared is one `connections:` entry with `dialect: lake`. The catalog
@@ -33,6 +39,11 @@ type declared struct {
 		IO             map[string]string `yaml:"io"`
 	} `yaml:"catalog"`
 	Extensions string `yaml:"extensions"`
+	Maintain   struct {
+		ExpireOlderThan  string `yaml:"expire_older_than"`
+		RetainLast       *int   `yaml:"retain_last"`
+		OrphansOlderThan string `yaml:"orphans_older_than"`
+	} `yaml:"maintain"`
 }
 
 // LoadConnection reads the connection named name from the registry at path.
@@ -108,7 +119,40 @@ func (d declared) resolve() (Connection, error) {
 			return Connection{}, err
 		}
 	}
-	return Connection{Catalog: out, Extensions: d.Extensions}, nil
+	mt, err := d.maintenance()
+	if err != nil {
+		return Connection{}, err
+	}
+	return Connection{Catalog: out, Extensions: d.Extensions, Maintenance: mt}, nil
+}
+
+// maintenance is DefaultMaintenance with the `maintain:` block's changes. The
+// ages are Go durations, 168h and not 7d; the limits on them (at least one
+// snapshot kept, orphans at least a day old) are Maintain's, checked when it
+// runs and named there.
+func (d declared) maintenance() (iceberg.Maintenance, error) {
+	at := "connections." + d.Name + ".maintain"
+	m, b := iceberg.DefaultMaintenance(), d.Maintain
+	for _, f := range []struct {
+		key, raw string
+		to       *time.Duration
+	}{
+		{"expire_older_than", b.ExpireOlderThan, &m.ExpireOlderThan},
+		{"orphans_older_than", b.OrphansOlderThan, &m.OrphansOlderThan},
+	} {
+		if f.raw == "" {
+			continue
+		}
+		v, err := time.ParseDuration(f.raw)
+		if err != nil || v < 0 {
+			return m, fmt.Errorf("`%s.%s` is %q: write an age as 168h or 30m, and 0 to turn the step off", at, f.key, f.raw)
+		}
+		*f.to = v
+	}
+	if b.RetainLast != nil {
+		m.RetainLast = *b.RetainLast
+	}
+	return m, nil
 }
 
 // env reads the variable a *_from field names; an empty name is a field the
