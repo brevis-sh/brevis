@@ -226,22 +226,22 @@ func TestTheOptionsReachDuckDB(t *testing.T) {
 	}
 }
 
-// A FILE OUTSIDE THE MACHINE IS REFUSED until httpfs comes, instead of
-// handing DuckDB a path it would try to fetch.
-// A GCS FILE IS REFUSED BY ITS PATH: DuckDB signs GCS with an HMAC key, and
-// Catalog.IO has a service account and no such key. An S3 file is read as it is.
-func TestAGCSFileIsRefusedAndAnS3OneIsRead(t *testing.T) {
+// AN S3 OR A GCS FILE IS READ AS IT IS, in both of DuckDB's GCS schemes; a
+// scheme DuckDB is not given a key for is refused by its path.
+func TestAnS3OrAGCSFileIsReadAsItIs(t *testing.T) {
 	plan := iceberg.ReadPlan{Table: "lake.bronze.orders", SnapshotID: 1, Schema: orders,
-		Files: []iceberg.PlanFile{{Path: "gs://lake/bronze/orders/data/a.parquet"}}}
-	_, err := viewOf("bronze.orders", plan)
-	if err == nil || !strings.Contains(err.Error(), "gs://lake") || !strings.Contains(err.Error(), "HMAC") {
-		t.Errorf("viewOf a gs file: %v; want a refusal naming the path and the HMAC key", err)
+		Files: []iceberg.PlanFile{{}}}
+	for _, path := range []string{"s3://lake/a.parquet", "gs://lake/a.parquet", "gcs://lake/a.parquet"} {
+		plan.Files[0].Path = path
+		view, err := viewOf("bronze.orders", plan)
+		if err != nil || !strings.Contains(view[len(view)-1], "'"+path+"'") {
+			t.Errorf("viewOf %s: %q, %v; want the path read as it is", path, view, err)
+		}
 	}
 
-	plan.Files[0].Path = "s3://lake/bronze/orders/data/a.parquet"
-	view, err := viewOf("bronze.orders", plan)
-	if err != nil || !strings.Contains(view[len(view)-1], "'s3://lake/bronze/orders/data/a.parquet'") {
-		t.Errorf("viewOf an s3 file: %q, %v; want the path read as it is", view, err)
+	plan.Files[0].Path = "abfs://lake/a.parquet"
+	if _, err := viewOf("bronze.orders", plan); err == nil || !strings.Contains(err.Error(), "abfs://lake") {
+		t.Errorf("viewOf an abfs file: %v; want a refusal naming the path", err)
 	}
 }
 

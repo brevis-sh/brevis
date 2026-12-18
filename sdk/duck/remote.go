@@ -37,24 +37,23 @@ func httpfsAt(dir string) string {
 }
 
 // pathOf is a data file's path as DuckDB reads it: a local path without its
-// scheme, an S3 path as it is. GCS is refused: DuckDB's httpfs signs GCS with
-// an HMAC key, and iceberg-go's Catalog.IO carries a service account, so
-// there is no key to give it.
+// scheme, an S3 or a GCS path as it is.
 func pathOf(table, path string) (string, error) {
 	if p, ok := strings.CutPrefix(path, "file://"); ok {
 		return p, nil
 	}
-	if strings.HasPrefix(path, "s3://") || strings.HasPrefix(path, "s3a://") {
+	if strings.HasPrefix(path, "s3://") || strings.HasPrefix(path, "s3a://") || onGCSPath(path) {
 		return path, nil
 	}
-	if strings.HasPrefix(path, "gs://") || strings.HasPrefix(path, "gcs://") {
-		return "", fmt.Errorf("duck: %s has %s; GCS is not read yet: DuckDB's httpfs signs GCS with an HMAC key, "+
-			"and Catalog.IO carries a service account", table, path)
-	}
 	if strings.Contains(path, "://") {
-		return "", fmt.Errorf("duck: %s has %s; this reads local files and S3", table, path)
+		return "", fmt.Errorf("duck: %s has %s; this reads local files, S3 and GCS", table, path)
 	}
 	return path, nil
+}
+
+// onGCSPath says a path is on GCS, in either of the schemes DuckDB reads it by.
+func onGCSPath(path string) bool {
+	return strings.HasPrefix(path, "gs://") || strings.HasPrefix(path, "gcs://")
 }
 
 // bucketOf is the bucket of an S3 path, "" for any other.
@@ -151,6 +150,17 @@ func fromChain(ctx context.Context, region string) (key, secret, token, outRegio
 		region = cfg.Region
 	}
 	return c.AccessKeyID, c.SecretAccessKey, c.SessionToken, region, nil
+}
+
+// gcsSecret is the DuckDB secret that reads every GCS bucket with opt's HMAC
+// key; source is the first source on GCS, named when there is no key.
+func gcsSecret(opt Options, source string) (statement string, secrets []string, err error) {
+	if opt.GCSKeyID == "" || opt.GCSSecret == "" {
+		return "", nil, fmt.Errorf("duck: Source %q is on GCS, which DuckDB reads with an HMAC key: set Options.GCSKeyID and "+
+			"Options.GCSSecret to one made for a service account that reads the bucket", source)
+	}
+	return "CREATE SECRET gcs (TYPE gcs, KEY_ID " + literal(opt.GCSKeyID) + ", SECRET " + literal(opt.GCSSecret) + ")",
+		[]string{opt.GCSKeyID, opt.GCSSecret}, nil
 }
 
 // redact takes the secrets out of an error DuckDB returned for a statement

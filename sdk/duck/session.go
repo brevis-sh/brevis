@@ -31,10 +31,18 @@ type Options struct {
 	TempDirectory string
 
 	// ExtensionDirectory is where DuckDB finds httpfs, the extension that
-	// reads S3, at <dir>/v2.0.1/<platform>/httpfs.duckdb_extension. Needed
-	// only when a source's files are on S3: this package downloads nothing,
-	// so the file is put there by whoever builds the image.
+	// reads S3 and GCS, at <dir>/v2.0.1/<platform>/httpfs.duckdb_extension.
+	// Needed only when a source's files are on S3 or GCS: this package
+	// downloads nothing, so the file is put there by whoever builds the image.
 	ExtensionDirectory string
+
+	// GCSKeyID and GCSSecret are a GCS HMAC key, made for a service account
+	// in Cloud Storage's interoperability settings. Needed only when a
+	// source's files are on GCS: DuckDB's httpfs signs GCS with an HMAC key,
+	// and the service account Catalog.IO carries is iceberg-go's, which
+	// DuckDB cannot use. One key reads every GCS bucket of the session.
+	GCSKeyID  string
+	GCSSecret string
 }
 
 // A Session is one DuckDB database in memory, with one connection and a
@@ -56,6 +64,9 @@ func Open(ctx context.Context, opt Options, sources ...Source) (*Session, error)
 	if opt.Threads < 0 {
 		return nil, fmt.Errorf("duck: Options.Threads is %d; zero is every core", opt.Threads)
 	}
+	if (opt.GCSKeyID == "") != (opt.GCSSecret == "") {
+		return nil, fmt.Errorf("duck: Options.GCSKeyID and Options.GCSSecret are one HMAC key; set both or neither")
+	}
 	if err := checkNames(sources); err != nil {
 		return nil, err
 	}
@@ -63,7 +74,7 @@ func Open(ctx context.Context, opt Options, sources ...Source) (*Session, error)
 	var statements []string
 	snapshots := make(map[string]int64, len(sources))
 	buckets := map[string]map[string]string{} // an S3 bucket read, and the IO of the catalog it is read through
-	onS3 := ""
+	onS3, onGCS := "", ""
 	for _, src := range sources {
 		plan, err := src.Table.Plan(ctx, src.At...)
 		if err != nil {
@@ -76,6 +87,9 @@ func Open(ctx context.Context, opt Options, sources ...Source) (*Session, error)
 		statements = append(statements, view...)
 		snapshots[src.Name] = plan.SnapshotID
 		for _, f := range plan.Files {
+			if onGCS == "" && onGCSPath(f.Path) {
+				onGCS = src.Name
+			}
 			b := bucketOf(f.Path)
 			if b == "" {
 				continue
@@ -90,9 +104,13 @@ func Open(ctx context.Context, opt Options, sources ...Source) (*Session, error)
 			}
 		}
 	}
-	if onS3 != "" && opt.ExtensionDirectory == "" {
-		return nil, fmt.Errorf("duck: Source %q is on S3, which DuckDB reads with its httpfs extension, and this package "+
-			"downloads nothing: set Options.ExtensionDirectory to a directory that has %s", onS3, httpfsAt("<dir>"))
+	remote, store := onS3, "S3"
+	if remote == "" {
+		remote, store = onGCS, "GCS"
+	}
+	if remote != "" && opt.ExtensionDirectory == "" {
+		return nil, fmt.Errorf("duck: Source %q is on %s, which DuckDB reads with its httpfs extension, and this package "+
+			"downloads nothing: set Options.ExtensionDirectory to a directory that has %s", remote, store, httpfsAt("<dir>"))
 	}
 	type secret struct {
 		statement string
@@ -106,8 +124,15 @@ func Open(ctx context.Context, opt Options, sources ...Source) (*Session, error)
 		}
 		secrets = append(secrets, secret{st, hidden})
 	}
+	if onGCS != "" {
+		st, hidden, err := gcsSecret(opt, onGCS)
+		if err != nil {
+			return nil, err
+		}
+		secrets = append(secrets, secret{st, hidden})
+	}
 
-	settings := settingsOf(opt, onS3 != "")
+	settings := settingsOf(opt, remote != "")
 	connector, err := duckdb.NewConnector("", func(ex driver.ExecerContext) error {
 		for _, s := range settings {
 			if _, err := ex.ExecContext(ctx, s.statement, nil); err != nil {
@@ -131,7 +156,7 @@ func Open(ctx context.Context, opt Options, sources ...Source) (*Session, error)
 	s := &Session{connector: connector, conn: conn, arrow: ar, snapshots: snapshots}
 	for _, sec := range secrets {
 		if err := s.Exec(ctx, sec.statement); err != nil {
-			return nil, errors.Join(fmt.Errorf("duck: the S3 key: %w", redact(err, sec.hidden)), s.Close())
+			return nil, errors.Join(fmt.Errorf("duck: the %s key: %w", store, redact(err, sec.hidden)), s.Close())
 		}
 	}
 	for _, st := range statements {
@@ -147,8 +172,9 @@ type setting struct{ field, statement string }
 // settingsOf is what every connection runs first. TimeZone leads: DuckDB
 // stamps a timestamptz with the session's zone, and iceberg-go takes UTC
 // only. Nothing is installed or loaded from the network behind a query;
-// httpfs is loaded from Options.ExtensionDirectory when a source is on S3.
-func settingsOf(opt Options, s3 bool) []setting {
+// httpfs is loaded from Options.ExtensionDirectory when a source is on S3 or
+// GCS.
+func settingsOf(opt Options, remote bool) []setting {
 	out := []setting{
 		{"TimeZone", "SET TimeZone = 'UTC'"},
 		{"autoinstall", "SET autoinstall_known_extensions = false"},
@@ -166,7 +192,7 @@ func settingsOf(opt Options, s3 bool) []setting {
 	if opt.ExtensionDirectory != "" {
 		out = append(out, setting{"Options.ExtensionDirectory", "SET extension_directory = " + literal(opt.ExtensionDirectory)})
 	}
-	if s3 {
+	if remote {
 		out = append(out, setting{"loading httpfs: Options.ExtensionDirectory needs " + httpfsAt(opt.ExtensionDirectory), "LOAD httpfs"})
 	}
 	return out

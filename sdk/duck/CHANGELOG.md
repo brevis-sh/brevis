@@ -16,6 +16,13 @@ the versions follow [SemVer](https://semver.org/).
 
 ### Added
 
+- GCS: a source on `gs://` or `gcs://` is read with a GCS HMAC key in the new
+  `Options.GCSKeyID` and `Options.GCSSecret`, made for a service account in
+  Cloud Storage's interoperability settings. DuckDB's httpfs signs GCS with
+  an HMAC key and cannot use the service account in `Catalog.IO`, which still
+  reads the metadata. A source on GCS without the key, or half a key, is
+  refused by name; the key is hidden from DuckDB's errors. Until now a GCS
+  file was refused.
 - S3 without a key: when Catalog.IO has no `s3.access-key-id`, the source is
   read with what the AWS credential chain resolves, as iceberg-go writes it:
   the variables, a shared profile (an IAM user's, or one that assumes a
