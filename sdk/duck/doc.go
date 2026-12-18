@@ -52,9 +52,11 @@
 //
 // The key is the one the files were written with: the source's Catalog.IO,
 // in iceberg-go's keys (s3.endpoint, s3.access-key-id, s3.secret-access-key,
-// s3.session-token, s3.region, s3.force-virtual-addressing), and the AWS
-// variables for what it leaves out. An instance role is not read: DuckDB
-// does that only through its aws extension, which this package does not
-// load. GCS is refused: DuckDB signs GCS with an HMAC key, and Catalog.IO
+// s3.session-token, s3.region, s3.force-virtual-addressing). Without a key
+// there, the AWS credential chain iceberg-go also walks: the variables, a
+// shared profile (an IAM user's, or one that assumes a role), a web identity
+// (IRSA), the container's or the instance's role. Go resolves it and hands
+// DuckDB what it got, a temporary credential with its session token, so the
+// aws extension is not needed. GCS is refused: DuckDB signs GCS with an HMAC key, and Catalog.IO
 // carries a service account.
 package duck

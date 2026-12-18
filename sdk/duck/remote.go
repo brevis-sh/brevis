@@ -3,11 +3,15 @@
 package duck
 
 import (
+	"context"
 	"fmt"
 	"net/url"
 	"os"
 	"runtime"
 	"strings"
+	"time"
+
+	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 
 	iceio "github.com/apache/iceberg-go/io"
 )
@@ -66,10 +70,14 @@ func bucketOf(path string) string {
 // configuration: its Catalog.IO, in iceberg-go's own keys, and the AWS
 // variables for what IO leaves out, as iceberg-go itself falls back to them.
 //
-// Keys only. iceberg-go also takes an instance role or a web identity
-// through the AWS credential chain; DuckDB does that only through its aws
-// extension, which this package does not load.
-func s3Secret(name, bucket string, io map[string]string) (statement string, secrets []string, err error) {
+// WITHOUT A KEY IN IO, THE AWS CREDENTIAL CHAIN, as iceberg-go: the
+// variables, a shared profile (an IAM user's, or one that assumes a role),
+// a web identity (IRSA), the container's or the instance's role. Go resolves
+// it and hands DuckDB the credential it got, temporary ones with their
+// session token: DuckDB would only walk the chain through its aws
+// extension, which this package does not load. A temporary credential
+// lasts an hour or more, and a session is opened per build or request.
+func s3Secret(ctx context.Context, name, bucket string, io map[string]string) (statement string, secrets []string, err error) {
 	get := func(key string, env ...string) string {
 		if v := io[key]; v != "" {
 			return v
@@ -81,20 +89,27 @@ func s3Secret(name, bucket string, io map[string]string) (statement string, secr
 		}
 		return ""
 	}
-	key := get(iceio.S3AccessKeyID, "AWS_ACCESS_KEY_ID")
-	secret := get(iceio.S3SecretAccessKey, "AWS_SECRET_ACCESS_KEY")
+	key, secret, token := io[iceio.S3AccessKeyID], "", ""
+	region := get(iceio.S3Region, "AWS_REGION", "AWS_DEFAULT_REGION")
+	if key != "" {
+		secret = get(iceio.S3SecretAccessKey, "AWS_SECRET_ACCESS_KEY")
+		token = get(iceio.S3SessionToken, "AWS_SESSION_TOKEN")
+	} else if key, secret, token, region, err = fromChain(ctx, region); err != nil {
+		return "", nil, fmt.Errorf("duck: reading s3://%s needs a credential: Catalog.IO has no %s, and the AWS credential "+
+			"chain found none (AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY, a shared profile, a web identity, "+
+			"the container's or the instance's role): %w", bucket, iceio.S3AccessKeyID, err)
+	}
 	if key == "" || secret == "" {
-		return "", nil, fmt.Errorf("duck: reading s3://%s needs a key: Catalog.IO has no %s and %s, and AWS_ACCESS_KEY_ID "+
-			"and AWS_SECRET_ACCESS_KEY are not set; an instance role is not read by DuckDB's httpfs",
-			bucket, iceio.S3AccessKeyID, iceio.S3SecretAccessKey)
+		return "", nil, fmt.Errorf("duck: reading s3://%s needs a key: Catalog.IO has %s and no %s, and AWS_SECRET_ACCESS_KEY "+
+			"is not set", bucket, iceio.S3AccessKeyID, iceio.S3SecretAccessKey)
 	}
 	parts := []string{"TYPE s3", "KEY_ID " + literal(key), "SECRET " + literal(secret)}
 	secrets = []string{key, secret}
-	if token := get(iceio.S3SessionToken, "AWS_SESSION_TOKEN"); token != "" {
+	if token != "" {
 		parts = append(parts, "SESSION_TOKEN "+literal(token))
 		secrets = append(secrets, token)
 	}
-	if region := get(iceio.S3Region, "AWS_REGION", "AWS_DEFAULT_REGION"); region != "" {
+	if region != "" {
 		parts = append(parts, "REGION "+literal(region))
 	}
 
@@ -113,6 +128,29 @@ func s3Secret(name, bucket string, io map[string]string) (statement string, secr
 	}
 	parts = append(parts, "URL_STYLE "+literal(style), "SCOPE "+literal("s3://"+bucket))
 	return "CREATE SECRET " + name + " (" + strings.Join(parts, ", ") + ")", secrets, nil
+}
+
+// fromChain is the credential the AWS chain resolves, and its region when
+// region is empty. Bounded: off EC2, the instance metadata step waits for
+// an endpoint that is not there.
+func fromChain(ctx context.Context, region string) (key, secret, token, outRegion string, err error) {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	cfg, err := awsconfig.LoadDefaultConfig(ctx)
+	if err != nil {
+		return "", "", "", "", err
+	}
+	if cfg.Credentials == nil {
+		return "", "", "", "", fmt.Errorf("no credential provider")
+	}
+	c, err := cfg.Credentials.Retrieve(ctx)
+	if err != nil {
+		return "", "", "", "", err
+	}
+	if region == "" {
+		region = cfg.Region
+	}
+	return c.AccessKeyID, c.SecretAccessKey, c.SessionToken, region, nil
 }
 
 // redact takes the secrets out of an error DuckDB returned for a statement

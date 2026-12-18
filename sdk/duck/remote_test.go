@@ -4,6 +4,8 @@ package duck
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -52,7 +54,7 @@ func TestAnS3KeyComesFromCatalogIO(t *testing.T) {
 		{"a session token", with(map[string]string{iceio.S3SessionToken: "TOK"}),
 			[]string{"SESSION_TOKEN 'TOK'"}, nil},
 	} {
-		st, hidden, err := s3Secret("s3_0", "lake", c.io)
+		st, hidden, err := s3Secret(t.Context(), "s3_0", "lake", c.io)
 		if err != nil {
 			t.Errorf("%s: %v", c.name, err)
 			continue
@@ -84,7 +86,7 @@ func TestAnS3KeyFallsBackToTheAWSVariables(t *testing.T) {
 	t.Setenv("AWS_SESSION_TOKEN", "")
 	t.Setenv("AWS_REGION", "")
 	t.Setenv("AWS_DEFAULT_REGION", "sa-east-1")
-	st, _, err := s3Secret("s3_0", "lake", nil)
+	st, _, err := s3Secret(t.Context(), "s3_0", "lake", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,17 +97,60 @@ func TestAnS3KeyFallsBackToTheAWSVariables(t *testing.T) {
 	}
 }
 
+// isolated leaves the AWS credential chain nothing but what the test gives
+// it: no variables, no profile files, no web identity, no container or
+// instance role to ask.
+func isolated(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	for _, env := range []string{"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN", "AWS_REGION",
+		"AWS_DEFAULT_REGION", "AWS_PROFILE", "AWS_DEFAULT_PROFILE", "AWS_WEB_IDENTITY_TOKEN_FILE", "AWS_ROLE_ARN",
+		"AWS_CONTAINER_CREDENTIALS_RELATIVE_URI", "AWS_CONTAINER_CREDENTIALS_FULL_URI"} {
+		t.Setenv(env, "")
+	}
+	t.Setenv("AWS_CONFIG_FILE", filepath.Join(dir, "config"))
+	t.Setenv("AWS_SHARED_CREDENTIALS_FILE", filepath.Join(dir, "credentials"))
+	t.Setenv("AWS_EC2_METADATA_DISABLED", "true")
+	return dir
+}
+
+// WITHOUT A KEY, THE CHAIN: here a profile whose credential_process hands
+// out a temporary credential, as a role assumed through a profile or IRSA
+// does. DuckDB gets the key, the secret and the session token, and the
+// profile's region.
+func TestWithoutAKeyTheAWSCredentialChainIsAsked(t *testing.T) {
+	dir := isolated(t)
+	creds := `{"Version": 1, "AccessKeyId": "ASIATEMP", "SecretAccessKey": "tempsecret", "SessionToken": "TEMPTOKEN"}`
+	config := "[profile lake]\nregion = eu-west-1\ncredential_process = printf '%s' '" + creds + "'\n"
+	if err := os.WriteFile(filepath.Join(dir, "config"), []byte(config), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("AWS_PROFILE", "lake")
+	st, hidden, err := s3Secret(t.Context(), "s3_0", "lake", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, w := range []string{"KEY_ID 'ASIATEMP'", "SECRET 'tempsecret'", "SESSION_TOKEN 'TEMPTOKEN'", "REGION 'eu-west-1'"} {
+		if !strings.Contains(st, w) {
+			t.Errorf("%s lacks %s", st, w)
+		}
+	}
+	if !slices.Contains(hidden, "TEMPTOKEN") {
+		t.Errorf("hidden %v; the session token is a secret too", hidden)
+	}
+}
+
 func TestNoS3KeyIsRefusedByName(t *testing.T) {
-	t.Setenv("AWS_ACCESS_KEY_ID", "")
-	t.Setenv("AWS_SECRET_ACCESS_KEY", "")
-	_, _, err := s3Secret("s3_0", "lake", map[string]string{iceio.S3EndpointURL: "http://localhost:9000"})
-	if err == nil || !strings.Contains(err.Error(), iceio.S3AccessKeyID) || !strings.Contains(err.Error(), "AWS_ACCESS_KEY_ID") {
-		t.Errorf("no key: %v; want a refusal naming %s and AWS_ACCESS_KEY_ID", err, iceio.S3AccessKeyID)
+	isolated(t)
+	_, _, err := s3Secret(t.Context(), "s3_0", "lake", map[string]string{iceio.S3EndpointURL: "http://localhost:9000"})
+	if err == nil || !strings.Contains(err.Error(), iceio.S3AccessKeyID) || !strings.Contains(err.Error(), "AWS_ACCESS_KEY_ID") ||
+		!strings.Contains(err.Error(), "role") {
+		t.Errorf("no key: %v; want a refusal naming %s, AWS_ACCESS_KEY_ID and the roles", err, iceio.S3AccessKeyID)
 	}
 
 	t.Setenv("AWS_ACCESS_KEY_ID", "K")
 	t.Setenv("AWS_SECRET_ACCESS_KEY", "S")
-	_, _, err = s3Secret("s3_0", "lake", map[string]string{iceio.S3EndpointURL: "localhost:9000"})
+	_, _, err = s3Secret(t.Context(), "s3_0", "lake", map[string]string{iceio.S3EndpointURL: "localhost:9000"})
 	if err == nil || !strings.Contains(err.Error(), iceio.S3EndpointURL) {
 		t.Errorf("an endpoint without a scheme: %v; want a refusal naming %s", err, iceio.S3EndpointURL)
 	}
