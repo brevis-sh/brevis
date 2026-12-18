@@ -27,7 +27,7 @@ docker run --rm \
 | `0.2.0` | this release, linux/amd64 and linux/arm64 |
 | `latest` | the newest release; pin a version in production |
 
-## Four commands
+## Five commands
 
 | command | what it does |
 |---|---|
@@ -35,10 +35,29 @@ docker run --rm \
 | `graph` | prints the inferred edges |
 | `build` | builds every model on the lake, in dependency order |
 | `test` | runs every model's tests; each is a SELECT that must find nothing |
+| `maintain` | compacts the models' tables and expires their old snapshots and files |
 
 `--select orders+` narrows any of them to one model and everything
 downstream of it. `--full-refresh` rebuilds the incremental models from
 scratch.
+
+## Maintenance
+
+Every `table` build leaves a snapshot and the files it replaced, and every
+incremental one adds small files: a lake built every hour grows for as long
+as it is built. `maintain` is the gateway's `maintain` for the models'
+tables. Schedule it as a step of its own, once a day, apart from the builds;
+`--dry-run` says what it would do. It compacts, merges the manifests,
+expires the snapshots older than 7 days beyond the last 10, and removes the
+files no snapshot references once they are 3 days old. The connection's
+`maintain:` block changes the ages, as Go durations:
+
+```yaml
+    maintain:
+      expire_older_than: 72h   # 0 keeps every snapshot
+      retain_last: 3
+      orphans_older_than: 72h  # under 24h is refused
+```
 
 ## The connection
 
