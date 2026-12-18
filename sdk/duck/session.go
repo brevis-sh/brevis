@@ -100,7 +100,7 @@ func Open(ctx context.Context, opt Options, sources ...Source) (*Session, error)
 	}
 	var secrets []secret
 	for i, b := range slices.Sorted(maps.Keys(buckets)) {
-		st, hidden, err := s3Secret(fmt.Sprintf("s3_%d", i), b, buckets[b])
+		st, hidden, err := s3Secret(ctx, fmt.Sprintf("s3_%d", i), b, buckets[b])
 		if err != nil {
 			return nil, err
 		}

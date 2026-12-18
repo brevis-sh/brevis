@@ -12,6 +12,18 @@ the versions follow [SemVer](https://semver.org/).
 
 ---
 
+## [Unreleased]
+
+### Added
+
+- S3 without a key: when Catalog.IO has no `s3.access-key-id`, the source is
+  read with what the AWS credential chain resolves, as iceberg-go writes it:
+  the variables, a shared profile (an IAM user's, or one that assumes a
+  role), a web identity (IRSA), the container's or the instance's role. Go
+  resolves the chain and gives DuckDB the credential, a temporary one with its
+  session token; DuckDB's aws extension is still not loaded. Before, only a
+  key was read, and a lake written with a role could not be read back.
+
 ## [0.2.0] - 2026-12-16
 
 ### Added: `Land` evolves the table when told to
