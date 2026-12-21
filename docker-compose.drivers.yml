@@ -188,7 +188,7 @@ services:
   # service's, and only the real-dataset job can say anything about them.
   floci:
     profiles: [gcp, all]
-    image: floci/floci-gcp:nightly-12072026
+    image: floci/floci-gcp:nightly-12132026
     ports:
       - "4588:4588"
     environment:
