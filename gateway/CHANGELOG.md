@@ -14,6 +14,19 @@ the versions follow [SemVer](https://semver.org/).
 
 ---
 
+## [0.38.2] — 2027-01-01
+
+### Fixed: `auto_table` refused batches of a table whose columns were all known
+
+- With `shape: columns`, every distinct set of fields counted towards the limit
+  of 64 shapes per table, so a producer with optional fields hit it without ever
+  sending a new one. From then until a restart, each batch with another
+  combination went to the dead letter (`has 64 distinct record shapes; refusing
+  another`). Only a set that brings a new column, or a new type for one, counts
+  now. The limit still stops a producer that keeps inventing fields.
+- Rows buried by this are not replayed by the upgrade. A batch is buried whole,
+  so under `write: append` check which rows already landed before you replay.
+
 ## [0.38.1] — 2026-12-15
 
 ### Security: golang.org/x/net v0.64.0
