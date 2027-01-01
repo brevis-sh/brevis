@@ -573,6 +573,81 @@ func TestADistinctShapeCeilingStopsAFieldInventingProducer(t *testing.T) {
 	}
 }
 
+// Optional fields come in any combination. The columns are the same few, so
+// none of the combinations may count towards the ceiling.
+func TestCombinationsOfKnownColumnsDoNotHitTheShapeCeiling(t *testing.T) {
+	r := build(t, gateway.Sink{
+		Type:  gateway.SinkAutoTable,
+		Shape: ShapeColumns,
+		Into:  &gateway.Sink{Type: "probe", Write: gateway.WriteAppend},
+	})
+	ctx := context.Background()
+
+	const fields = 8
+	for set := 1; set < 1<<fields; set++ {
+		var rec sdk.Schema
+		for f := range fields {
+			if set&(1<<f) != 0 {
+				rec = append(rec, sdk.Column{Name: fmt.Sprintf("f%d", f), Type: sdk.TypeString})
+			}
+		}
+		if _, err := r.sinkFor(ctx, "app_orders", rec); err != nil {
+			t.Fatalf("combination %d of %d known columns was refused: %v", set, fields, err)
+		}
+	}
+	if len(r.made) > fields {
+		t.Errorf("%d sinks were built for %d columns", len(r.made), fields)
+	}
+}
+
+// A column the destination refused must not follow the table around: after an
+// invalidate, a record that never carried it is declared without it.
+func TestInvalidateForgetsTheKnownColumns(t *testing.T) {
+	r := build(t, gateway.Sink{
+		Type:  gateway.SinkAutoTable,
+		Shape: ShapeColumns,
+		Into:  &gateway.Sink{Type: "probe", Write: gateway.WriteAppend},
+	})
+	ctx := context.Background()
+
+	good := sdk.Schema{{Name: "good", Type: sdk.TypeString}}
+	if _, err := r.sinkFor(ctx, "app_orders", sdk.Schema{{Name: "bad", Type: sdk.TypeString}}); err != nil {
+		t.Fatal(err)
+	}
+	r.invalidate(ctx, "app_orders")
+	if _, err := r.sinkFor(ctx, "app_orders", good); err != nil {
+		t.Fatal(err)
+	}
+	if got := fingerprintOf(r.known["app_orders"]); got != fingerprintOf(good) {
+		t.Errorf("known columns after an invalidate = %q, want only the new record's", got)
+	}
+}
+
+// The record's own type wins over the one the table was first seen with, so a
+// field that changes type is declared as it was before columns accumulated.
+func TestARecordsOwnTypeWinsOverTheKnownOne(t *testing.T) {
+	r := build(t, gateway.Sink{
+		Type:  gateway.SinkAutoTable,
+		Shape: ShapeColumns,
+		Into:  &gateway.Sink{Type: "probe", Write: gateway.WriteAppend},
+	})
+	ctx := context.Background()
+
+	for _, rec := range []sdk.Schema{
+		{{Name: "a", Type: sdk.TypeString}, {Name: "b", Type: sdk.TypeString}},
+		{{Name: "b", Type: sdk.TypeJSON}},
+	} {
+		if _, err := r.sinkFor(ctx, "app_orders", rec); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := "app_orders\x00" + fingerprintOf(sdk.Schema{
+		{Name: "a", Type: sdk.TypeString}, {Name: "b", Type: sdk.TypeJSON}})
+	if _, ok := r.made[want]; !ok {
+		t.Error("the second record's JSON column was declared with the older type")
+	}
+}
+
 func TestAdmitRefusesARecordWithTooManyFields(t *testing.T) {
 	r := build(t, gateway.Sink{
 		Type:  gateway.SinkAutoTable,

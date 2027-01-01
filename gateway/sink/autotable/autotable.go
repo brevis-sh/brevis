@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -93,7 +94,7 @@ func New(b gateway.Build) (gateway.Sinker, error) {
 	r := &router{build: b, names: n, unique: unique, merging: merging, shape: sh, folds: folds,
 		stream: b.Stream, gateway: b.Gateway,
 		meta: &coordinator{store: b.Meta, stream: b.Stream, ttl: ttl},
-		made: map[string]gateway.Sinker{}, charged: map[string]bool{}, landed: map[string]time.Time{}, now: time.Now}
+		made: map[string]gateway.Sinker{}, known: map[string]sdk.Schema{}, charged: map[string]bool{}, landed: map[string]time.Time{}, now: time.Now}
 	if _, err := r.open(b.Ctx, probeTable, nil); err != nil {
 		return nil, err
 	}
@@ -141,6 +142,10 @@ type router struct {
 
 	mu   sync.Mutex
 	made map[string]gateway.Sinker
+
+	// known is every column this process has declared for a table, each with
+	// the first type it came with. Cleared by invalidate, with made.
+	known map[string]sdk.Schema
 
 	// charged is the tables this process has already spent creation budget
 	// on, and it is NOT cleared by invalidate.
@@ -658,8 +663,9 @@ func merge(into, add sdk.Schema, folds bool) sdk.Schema {
 	return into
 }
 
-// maxShapesPerTable bounds the distinct field sets one table may be built for
-// in this process. A restart or invalidate starts the count again.
+// maxShapesPerTable bounds how many times one table may be rebuilt for columns
+// it did not have yet in this process. A restart or invalidate starts the
+// count again.
 const maxShapesPerTable = 64
 
 // sinkFor returns the destination for one table, building it once.
@@ -670,6 +676,17 @@ const maxShapesPerTable = 64
 func (r *router) sinkFor(ctx context.Context, table string, record sdk.Schema) (gateway.Sinker, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+
+	// A record that leaves out optional fields is not a new shape. Declaring
+	// every column the table is known to have gives all those records one sink:
+	// a declared column a row does not carry is written as NULL, as in a batch
+	// whose records differ. Counted one by one, N optional fields are up to 2^N
+	// shapes, and a table with a fixed set of columns hit the ceiling below.
+	//
+	// The record comes first, so its own types win over the known ones.
+	known := r.known[table]
+	record = merge(slices.Clone(record), known, r.folds)
+	slices.SortFunc(record, func(a, b sdk.Column) int { return strings.Compare(a.Name, b.Name) })
 
 	// Keyed by the table AND the columns, not by the table alone.
 	//
@@ -683,8 +700,8 @@ func (r *router) sinkFor(ctx context.Context, table string, record sdk.Schema) (
 		return s, nil
 	}
 
-	// A producer that keeps inventing field sets would grow this map and cost
-	// one ALTER TABLE per shape; past the cap the batch is refused.
+	// A producer that keeps inventing fields would grow this map and cost
+	// one ALTER TABLE each time; past the cap the batch is refused.
 	shapes := 0
 	for k := range r.made {
 		if strings.HasPrefix(k, table+"\x00") {
@@ -733,6 +750,7 @@ func (r *router) sinkFor(ctx context.Context, table string, record sdk.Schema) (
 		return nil, err
 	}
 	r.made[key] = s
+	r.known[table] = merge(slices.Clone(known), record, r.folds)
 	r.meta.learn(ctx, table, true)
 	return s, nil
 }
@@ -745,6 +763,9 @@ func (r *router) invalidate(ctx context.Context, table string) {
 			delete(r.made, key)
 		}
 	}
+	// With the columns too: one the destination refuses must not be declared
+	// again for the records that never carried it.
+	delete(r.known, table)
 	// `charged` is deliberately NOT cleared. What invalidate drops is a belief
 	// about the table's SHAPE; what charged records is that this process has
 	// already spent budget on the NAME. Clearing it here is exactly how a
